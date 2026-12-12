@@ -26,6 +26,7 @@ data/
 # Scratch & status files
 todo.md
 PROJECT_STATUS.md
+AGENTS.md
 
 # Python cache
 **/__pycache__/
