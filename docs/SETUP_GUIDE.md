@@ -31,6 +31,7 @@ The system consists of 4 lightweight components working together on your server:
    ```bash
    mkdir -p ~/apple-music-downloader && cd ~/apple-music-downloader
    ```
+*(Note: you can have this folder anywhere you want but you must specify in the .env file for MusicLab)*
 
 2. Download the pre-built `amdl` CLI binary for your architecture from the [apple-music-alac-atmos-downloader releases](https://github.com/zhaarey/apple-music-alac-atmos-downloader/releases):
    ```bash
