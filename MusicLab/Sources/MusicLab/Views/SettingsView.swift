@@ -307,6 +307,11 @@ public struct SettingsView: View {
                     .padding(.vertical, Spacing.xs)
                 } header: {
                     Text("About")
+                } footer: {
+                    Text("Made with ♥ from America by nbz")
+                        .font(.caption2)
+                        .foregroundStyle(Theme.textSecondary)
+                        .frame(maxWidth: .infinity, alignment: .center)
                 }
             }
             .navigationTitle("Settings")
