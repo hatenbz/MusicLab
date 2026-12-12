@@ -18,6 +18,8 @@ def parse_args():
     parser.add_argument("--repo-root", default=".", help="Root directory of the repository")
     parser.add_argument("--build-number", type=int, default=None, help="Explicit build number (CFBundleVersion)")
     parser.add_argument("--date", default=None, help="Release date in YYYY-MM-DD (defaults to today)")
+    parser.add_argument("--skip-plist", action="store_true", help="Do not modify Info.plist")
+    parser.add_argument("--skip-source", action="store_true", help="Do not modify the SideStore source JSON")
     return parser.parse_args()
 
 def update_info_plist(plist_path, version, explicit_build=None):
@@ -115,8 +117,10 @@ def main():
     
     date_str = args.date or datetime.date.today().isoformat()
     
-    update_info_plist(plist_path, version, args.build_number)
-    update_source_json(source_path, version, args.ipa_size, args.notes, date_str, docs_path)
+    if not args.skip_plist:
+        update_info_plist(plist_path, version, args.build_number)
+    if not args.skip_source:
+        update_source_json(source_path, version, args.ipa_size, args.notes, date_str, docs_path)
     
 if __name__ == "__main__":
     main()

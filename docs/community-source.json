@@ -15,14 +15,14 @@
       "versionDate": "2026-12-12",
       "versionDescription": "Album cover artwork and artist names in queue and job details, plus a developer signature on the Settings About page.",
       "downloadURL": "https://github.com/ihatenosebleedz/MusicLab/releases/download/v1.3.0/MusicLab.ipa",
-      "size": 1764662,
+      "size": 1764663,
       "versions": [
         {
           "version": "1.3.0",
           "date": "2026-12-12",
           "localizedDescription": "Album cover artwork and artist names in queue and job details, plus a developer signature on the Settings About page.",
           "downloadURL": "https://github.com/ihatenosebleedz/MusicLab/releases/download/v1.3.0/MusicLab.ipa",
-          "size": 1764662,
+          "size": 1764663,
           "minOSVersion": "26.0"
         },
         {

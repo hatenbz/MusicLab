@@ -99,6 +99,12 @@ mkdir -p "$REPO_ROOT/Builds"
 IPA_PATH="$REPO_ROOT/Builds/MusicLab.ipa"
 
 if ! $SKIP_BUILD; then
+  echo "→ Stamping app version into Info.plist..."
+  python3 "$REPO_ROOT/scripts/update_metadata.py" "$VERSION" \
+    --ipa-size 0 \
+    --skip-source \
+    --repo-root "$REPO_ROOT"
+
   echo "→ Building app bundle using xtool..."
   cd "$REPO_ROOT/MusicLab"
   xtool dev build
@@ -131,10 +137,11 @@ fi
 IPA_SIZE="$(stat -c%s "$IPA_PATH")"
 echo "✓ IPA Size: $IPA_SIZE bytes"
 
-# Step 3: Update version metadata and community-source.json
-echo "→ Updating Info.plist and community-source.json..."
+# Step 3: Update community-source.json (Info.plist was stamped before the build)
+echo "→ Updating community-source.json..."
 python3 "$REPO_ROOT/scripts/update_metadata.py" "$VERSION" \
   --ipa-size "$IPA_SIZE" \
+  --skip-plist \
   --notes "$NOTES" \
   --repo-root "$REPO_ROOT"
 
@@ -155,7 +162,7 @@ fi
 # Step 4: Commit and tag in git
 cd "$REPO_ROOT"
 echo "→ Committing release changes..."
-git add MusicLab/Resources/Info.plist community-source.json docs/community-source.json Builds/MusicLab.ipa
+git add MusicLab/Resources/Info.plist community-source.json docs/community-source.json
 git commit -m "chore(release): v${VERSION}"
 git tag -a "v${VERSION}" -m "MusicLab v${VERSION}"
 
