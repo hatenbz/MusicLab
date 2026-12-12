@@ -11,7 +11,7 @@ The system consists of 4 lightweight components working together on your server:
 1. **Navidrome:** Your Subsonic-compatible music streaming server. Watches your music library and indexes new albums immediately.
 2. **`amdl`:** The command-line downloader (zhaarey/apple-music-alac-atmos-downloader) that fetches lossless audio and converts it to FLAC/ALAC.
 3. **`wrapper-lite`:** Rootless helper service that supplies DRM decryption keys to `amdl`.
-4. **`musiclab-backend`:** Node.js Express service that receives jobs from your iPhone, orchestrates `amdl`, tracks live download percentage/speed, generates `.m3u8` playlists, and reports status.
+4. **`musiclab-backend`:** Node.js Express service that receives jobs from your iPhone, orchestrates `amdl`, tracks live download percentage/speed, generates `.m3u8` playlists, handles user logins, keeps each user's queue separate, and reports status.
 
 ---
 
@@ -108,21 +108,37 @@ The system consists of 4 lightweight components working together on your server:
    NAVIDROME_PASS=your_navidrome_password
    MUSIC_FOLDER=/mnt/media/Music
 
-   # Library Destinations (comma-separated list of destination folders)
-   DESTINATIONS=bryon,elijah
+   # Library Destinations (JSON object of id -> absolute path)
+   DESTINATIONS={"bryon":"/mnt/media/Music/bryon","elijah":"/mnt/media/Music/elijah"}
    DEFAULT_DESTINATION=bryon
 
-   # Logging
+   # Logging (files shown in the app's Dev Mode logs)
    LOG_FILE=/var/log/musiclab-backend.log
+   WRAPPER_LOG_FILE=
    ```
 
-5. Verify tests:
+5. Create user accounts (the app signs in with these):
+   ```bash
+   npm run users -- set bryon 'your_password' bryon Bryon admin
+   npm run users -- set elijah 'your_password' elijah Elijah user
+   ```
+   The format is `set <username> <password> [destinationId] [displayName] [role]`.
+   - `destinationId` defaults to the username and must match a key in `DESTINATIONS`.
+   - `admin` accounts can download to any library. `user` accounts can only download to their own.
+
+   To list or delete accounts:
+   ```bash
+   npm run users -- list
+   npm run users -- delete elijah
+   ```
+
+6. Verify tests:
    ```bash
    npm test
    ```
    *(All test suites should pass).*
 
-6. Test run the server:
+7. Test run the server:
    ```bash
    npm start
    ```
@@ -194,13 +210,18 @@ doas rc-service musiclab-backend start
 
 ## Step 4: Connect the iOS App
 
-1. Sideload `MusicLab.ipa` onto your device (via TrollStore, AltStore, SideStore, etc.).
+1. Install the app (requires **iOS 26** or newer):
+   - **SideStore (recommended, shows updates):** go to **Sources**, tap **(+)**, and paste:
+     ```
+     https://raw.githubusercontent.com/ihatenosebleedz/MusicLab/master/community-source.json
+     ```
+   - **Direct sideload:** grab `MusicLab.ipa` from [GitHub Releases](https://github.com/ihatenosebleedz/MusicLab/releases) and install it with TrollStore, AltStore, or LiveContainer.
 2. Open **MusicLab** on your iPhone.
-3. During Onboarding (or in the **Settings** tab):
-   - **Backend URL:** Enter your server's Tailscale or local IP (e.g., `http://100.x.y.z:3000`).
-   - **Bearer Token:** Paste the contents of `backend/data/token.secret`.
-   - Tap **Test & Connect**. The indicator should turn green: `Online (v1.0.0, amdl ready)`.
-4. Choose your preferred default **Download Destination** in Settings.
+3. On the sign-in screen, enter:
+   - **Backend URL:** your server's Tailscale or local IP (e.g., `http://100.x.y.z:3000`).
+   - **Username** and **Password:** an account from Step 2.
+4. Tap **Sign In**.
+5. In **Settings** you can add a profile picture, change your password, and test the connection. Admins can also choose the **Download Destination**.
 
 ---
 
