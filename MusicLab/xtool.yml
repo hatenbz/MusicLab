@@ -2,3 +2,28 @@ version: 1
 bundleID: com.nbz.MusicLab
 infoPath: Resources/Info.plist
 iconPath: Resources/AppIcon.png
+resources:
+  - Resources/Icons/AppIcon-Pride@2x.png
+  - Resources/Icons/AppIcon-Pride@3x.png
+  - Resources/Icons/AppIcon-Pride@2x~ipad.png
+  - Resources/Icons/AppIcon-Pride@3x~ipad.png
+  - Resources/Icons/AppIcon-Blue@2x.png
+  - Resources/Icons/AppIcon-Blue@3x.png
+  - Resources/Icons/AppIcon-Blue@2x~ipad.png
+  - Resources/Icons/AppIcon-Blue@3x~ipad.png
+  - Resources/Icons/AppIcon-Green@2x.png
+  - Resources/Icons/AppIcon-Green@3x.png
+  - Resources/Icons/AppIcon-Green@2x~ipad.png
+  - Resources/Icons/AppIcon-Green@3x~ipad.png
+  - Resources/Icons/AppIcon-Purple@2x.png
+  - Resources/Icons/AppIcon-Purple@3x.png
+  - Resources/Icons/AppIcon-Purple@2x~ipad.png
+  - Resources/Icons/AppIcon-Purple@3x~ipad.png
+  - Resources/Icons/AppIcon-Orange@2x.png
+  - Resources/Icons/AppIcon-Orange@3x.png
+  - Resources/Icons/AppIcon-Orange@2x~ipad.png
+  - Resources/Icons/AppIcon-Orange@3x~ipad.png
+  - Resources/Icons/AppIcon-Indigo@2x.png
+  - Resources/Icons/AppIcon-Indigo@3x.png
+  - Resources/Icons/AppIcon-Indigo@2x~ipad.png
+  - Resources/Icons/AppIcon-Indigo@3x~ipad.png
