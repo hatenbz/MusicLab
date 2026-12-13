@@ -267,6 +267,77 @@ set_env AMDL_CWD "$AMDL_DIR"
 set_env AMDL_BIN "$AMDL_BIN"
 say "Saved amdl location to backend/.env ($AMDL_DIR)."
 
+CURRENT_MUSIC_FOLDER="$(get_env MUSIC_FOLDER)"
+CURRENT_MUSIC_FOLDER="${CURRENT_MUSIC_FOLDER:-/mnt/media/Music}"
+say ""
+say "Choose the folder on this computer where downloaded music will be saved."
+printf 'Music download folder [%s]: ' "$CURRENT_MUSIC_FOLDER"
+read -r MUSIC_DIR_INPUT || true
+MUSIC_DIR="${MUSIC_DIR_INPUT:-$CURRENT_MUSIC_FOLDER}"
+MUSIC_DIR="${MUSIC_DIR/#\~/$HOME}"
+case "$MUSIC_DIR" in
+  /*) ;;
+  *) MUSIC_DIR="$BACKEND_DIR/$MUSIC_DIR" ;;
+esac
+mkdir -p "$MUSIC_DIR" 2>/dev/null || say "Note: could not create $MUSIC_DIR yet (you can create it or check permissions later)."
+set_env MUSIC_FOLDER "$MUSIC_DIR"
+say "Saved music folder to backend/.env ($MUSIC_DIR)."
+
+if [ -f "$AMDL_DIR/config.yaml" ]; then
+  node --input-type=module -e "
+    import { readFileSync, writeFileSync } from 'fs';
+    import { applyDestination } from './src/amdlConfig.js';
+    const [cfgPath, destPath] = process.argv.slice(1);
+    const updated = applyDestination(readFileSync(cfgPath, 'utf8'), destPath);
+    writeFileSync(cfgPath, updated, 'utf8');
+  " "$AMDL_DIR/config.yaml" "$MUSIC_DIR"
+
+  say ""
+  say "amdl downloads lossless audio by default. Enabling FLAC conversion converts"
+  say "Apple ALAC (.m4a) files into standard lossless .flac files."
+  say "  - 'y': Saves lossless music as .flac files."
+  say "  - 'n': Keeps Apple's original lossless .m4a (ALAC) files."
+  FLAC_VAL="false"
+  if ask_yes "Convert lossless downloads to FLAC?"; then
+    FLAC_VAL="true"
+  fi
+
+  say ""
+  say "MusicLab can also download song lyrics alongside your music."
+  say "  - 'y': Embeds lyrics into the audio files and saves .lrc lyric files."
+  say "  - 'n': Downloads music only without lyrics."
+  LRC_VAL="false"
+  if ask_yes "Download lyrics alongside your music?"; then
+    LRC_VAL="true"
+  fi
+
+  node --input-type=module -e "
+    import { readFileSync, writeFileSync } from 'fs';
+    const [cfgPath, flacVal, lrcVal] = process.argv.slice(1);
+    const updates = new Map([
+      ['flac-conversion', flacVal],
+      ['embed-lrc', lrcVal],
+      ['save-lrc-file', lrcVal],
+    ]);
+    const seen = new Set();
+    const lines = readFileSync(cfgPath, 'utf8').split('\n').map((line) => {
+      const m = line.match(/^(\s*)([a-z0-9-]+):(.*)$/);
+      if (m && updates.has(m[2])) {
+        seen.add(m[2]);
+        const hash = m[3].indexOf('#');
+        const comment = hash >= 0 ? '   ' + m[3].slice(hash) : '';
+        return m[1] + m[2] + ': ' + updates.get(m[2]) + comment;
+      }
+      return line;
+    });
+    for (const [k, v] of updates) {
+      if (!seen.has(k)) lines.push(k + ': ' + v);
+    }
+    writeFileSync(cfgPath, lines.join('\n'), 'utf8');
+  " "$AMDL_DIR/config.yaml" "$FLAC_VAL" "$LRC_VAL"
+  say "Updated $AMDL_DIR/config.yaml (folder: $MUSIC_DIR, flac-conversion: $FLAC_VAL, lyrics: $LRC_VAL)."
+fi
+
 # ── Step 3: wrapper-lite ──
 step "Step 3/6: Apple Music Login Helper (wrapper-lite)"
 say "wrapper-lite is a helper service that logs into your Apple Music account"
