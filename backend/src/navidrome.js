@@ -2,7 +2,6 @@
  * navidrome.js — Navidrome OpenSubsonic verification and checking.
  */
 
-import { existsSync } from 'fs';
 import { createHash, randomBytes } from 'crypto';
 import { config } from './config.js';
 
@@ -59,57 +58,4 @@ export async function searchNavidromeSong(title) {
   } catch {
     return false;
   }
-}
-
-/**
- * Verifies tracks on filesystem and then via OpenSubsonic backoff.
- */
-export async function verifyTracks(tracks, onProgress, options = {}) {
-  // 1. Filesystem check
-  let fsVerified = true;
-  for (const track of tracks) {
-    if (track.path && !existsSync(track.path)) {
-      fsVerified = false;
-    }
-  }
-
-  // If Navidrome is not configured or in test mode, return filesystem verification immediately
-  if (!config.navidrome.user || !config.navidrome.pass || options.fast) {
-    return { verified: false, matches: 0, fsVerified };
-  }
-
-  // 2. OpenSubsonic backoff: t = 2s, 4s, 8s, 16s, 32s, 64s, 120s
-  const schedule = [2000, 4000, 8000, 16000, 32000, 64000];
-  let matches = 0;
-  let attempt = 0;
-
-  for (const delay of schedule) {
-    attempt++;
-    if (onProgress) {
-      onProgress({
-        stage: 'verifying',
-        progressHint: `Waiting for Navidrome auto-discovery (attempt ${attempt}/${schedule.length + 1})`
-      });
-    }
-
-    await new Promise(r => setTimeout(r, delay));
-
-    let matchedAll = true;
-    let currentMatches = 0;
-    for (const track of tracks) {
-      const found = await searchNavidromeSong(track.title);
-      if (found) {
-        currentMatches++;
-      } else {
-        matchedAll = false;
-      }
-    }
-
-    matches = currentMatches;
-    if (matchedAll && tracks.length > 0) {
-      return { verified: true, matches, fsVerified };
-    }
-  }
-
-  return { verified: matches === tracks.length && tracks.length > 0, matches, fsVerified };
 }

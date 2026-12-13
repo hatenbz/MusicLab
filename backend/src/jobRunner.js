@@ -150,7 +150,6 @@ function processNextJob() {
 }
 
 async function runJob(jobId, amdlBin, amdlCwd) {
-  const { getJob } = await import('./db.js');
   const job = getJob(jobId);
   if (!job || job.state === 'cancelled') return;
 

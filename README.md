@@ -40,6 +40,14 @@
 Run this on the same machine as Navidrome:
 
 ```bash
+git clone https://github.com/ihatenosebleedz/MusicLab.git && cd MusicLab && ./scripts/setup-backend.sh
+```
+
+> You can inspect [scripts/setup-backend.sh](https://github.com/ihatenosebleedz/MusicLab/blob/master/scripts/setup-backend.sh) on GitHub before running it—which is encouraged for anything you run on your machine.
+
+Or set it up manually:
+
+```bash
 git clone https://github.com/ihatenosebleedz/MusicLab.git
 cd MusicLab/backend
 npm install
