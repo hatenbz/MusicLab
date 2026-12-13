@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="en" data-theme="system" data-accent="musicRed">
+<head>
+  <meta charset="utf-8">
+  <script>
+    (function () {
+      var p = location.pathname;
+      if (!p.endsWith('/')) p += '/';
+      var base = document.createElement('base');
+      base.href = p;
+      document.head.appendChild(base);
+      try {
+        var accent = localStorage.getItem('musiclab.accent');
+        if (accent) document.documentElement.dataset.accent = accent;
+        var theme = localStorage.getItem('musiclab.theme');
+        if (theme) document.documentElement.dataset.theme = theme;
+      } catch (e) {}
+    })();
+  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="apple-touch-icon.png">
+  <title>MusicLab</title>
+  <link rel="stylesheet" href="styles.css?v=13">
+</head>
+<body>
+  <!-- Sticky Frosted Navigation Bar -->
+  <header class="topbar" id="topbar" hidden>
+    <div class="topbar-inner">
+      <div class="brand">
+        <img class="brand-icon" src="apple-touch-icon.png" alt="MusicLab" width="34" height="34">
+        <div class="brand-meta">
+          <div class="brand-title-row">
+            <h1>MusicLab</h1>
+            <span class="version-pill" id="app-version-pill">v1.2</span>
+          </div>
+          <p class="brand-sub" id="brand-subtitle">Apple Music Library Importer</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button class="status-pill" id="health-pill" type="button" aria-haspopup="dialog" title="Server health">
+          <span class="status-dot"></span>
+          <span class="status-label">Checking…</span>
+        </button>
+
+        <button class="account-pill" id="account-btn" type="button" aria-haspopup="dialog" title="Account & Settings">
+          <span class="avatar-circle sm" id="topbar-avatar">
+            <img id="topbar-avatar-img" alt="" hidden>
+            <span id="topbar-avatar-initials">?</span>
+          </span>
+          <span class="account-pill-name" id="topbar-username">Account</span>
+          <svg class="chevron-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="workspace" id="app" hidden>
+    <!-- Left Column: Search & Import -->
+    <section class="panel" id="panel-add" aria-label="Download & Search">
+      <div class="panel-header">
+        <div>
+          <h2>Download</h2>
+          <p class="panel-subtitle">Search Apple Music or paste any song, album, playlist, or artist URL</p>
+        </div>
+        <div class="destination-badge-wrap" id="header-dest-wrap" hidden>
+          <span class="meta-pill subtle" id="readonly-dest-pill"></span>
+        </div>
+      </div>
+
+      <div class="panel-body">
+        <!-- Admin-Only Destination Picker -->
+        <div class="destination-bar" id="destination-control-wrap" hidden>
+          <div class="destination-bar-head">
+            <span class="field-caption">Target Library</span>
+            <button class="link-btn" id="custom-name-toggle" type="button" aria-expanded="false">+ Custom folder name</button>
+          </div>
+          <div class="segmented-scroll" id="destination-segment" role="group" aria-label="Library destination"></div>
+        </div>
+
+        <!-- Optional Custom Folder Name (Admin or toggled) -->
+        <div class="custom-name-row" id="custom-name-wrap" hidden>
+          <input id="name-input" class="apple-input" type="text" autocomplete="off" maxlength="200"
+                 placeholder="Optional folder/display override (e.g. Artist — Album)">
+        </div>
+
+        <!-- Apple-style Search Pill -->
+        <div class="search-bar-wrap">
+          <div class="search-field">
+            <svg class="search-icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+            </svg>
+            <input id="url-input" class="search-input" type="search" autocomplete="off" spellcheck="false"
+                   placeholder="Songs, albums, playlists, artists, or Apple Music URL…"
+                   aria-label="Search Apple Music or paste link">
+            <button class="clear-circle-btn" id="url-clear" type="button" aria-label="Clear search" hidden>
+              <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+            <button class="primary-pill-btn" id="url-submit" type="button">
+              <span>Search</span>
+            </button>
+          </div>
+          <div class="search-subrow">
+            <button class="link-btn subtle" id="search-custom-name-toggle" type="button" hidden>+ Custom folder name</button>
+          </div>
+        </div>
+
+        <!-- Resolved Link Card -->
+        <div class="link-preview-slot" id="link-preview" hidden aria-live="polite"></div>
+
+        <!-- Category Segmented Control -->
+        <div class="category-bar" id="search-meta-bar" hidden>
+          <div class="segmented-control" id="search-category-tabs" role="tablist" aria-label="Catalog categories">
+            <button class="seg-btn active" data-type="all" type="button" role="tab" aria-selected="true">All <span class="seg-count" id="count-all">0</span></button>
+            <button class="seg-btn" data-type="albums" type="button" role="tab" aria-selected="false">Albums <span class="seg-count" id="count-albums">0</span></button>
+            <button class="seg-btn" data-type="songs" type="button" role="tab" aria-selected="false">Songs <span class="seg-count" id="count-songs">0</span></button>
+            <button class="seg-btn" data-type="playlists" type="button" role="tab" aria-selected="false">Playlists <span class="seg-count" id="count-playlists">0</span></button>
+            <button class="seg-btn" data-type="artists" type="button" role="tab" aria-selected="false">Artists <span class="seg-count" id="count-artists">0</span></button>
+          </div>
+          <span class="search-status-text" id="search-hint" aria-live="polite"></span>
+        </div>
+
+        <!-- Results Surface -->
+        <div class="results-list" id="results" aria-live="polite">
+          <div class="empty-card" id="search-placeholder">
+            <div class="empty-artwork-badge">
+              <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>
+              </svg>
+            </div>
+            <h3>Discover &amp; Download</h3>
+            <p>Search songs, albums, playlists, or artists — listen to 30-second previews right in your browser, or send lossless downloads straight to your Navidrome library.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Column: Live Download Queue -->
+    <section class="panel" id="panel-queue" aria-label="Download Queue">
+      <div class="panel-header">
+        <div>
+          <div class="title-with-badge">
+            <h2>Queue</h2>
+            <span class="live-indicator" id="queue-live-badge" title="Live syncing">
+              <span class="live-dot"></span>Live
+            </span>
+          </div>
+          <p class="panel-subtitle" id="queue-subtitle">Your downloads &amp; progress</p>
+        </div>
+
+        <button class="ghost-pill-btn" id="clear-done-btn" type="button" title="Clear completed &amp; cancelled jobs">
+          <span>Clear Done</span>
+        </button>
+      </div>
+
+      <div class="panel-body">
+        <div class="queue-controls">
+          <div class="segmented-control compact" id="job-filters" role="group" aria-label="Queue status filter">
+            <button class="seg-btn active" data-filter="all" type="button" aria-pressed="true">All <span class="seg-count" data-count="all">0</span></button>
+            <button class="seg-btn" data-filter="active" type="button" aria-pressed="false">Active <span class="seg-count" data-count="active">0</span></button>
+            <button class="seg-btn" data-filter="completed" type="button" aria-pressed="false">Done <span class="seg-count" data-count="completed">0</span></button>
+            <button class="seg-btn" data-filter="failed" type="button" aria-pressed="false">Failed <span class="seg-count" data-count="failed">0</span></button>
+          </div>
+
+          <div class="mini-search-field">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="search" id="queue-filter-input" placeholder="Filter queue…" aria-label="Filter queue jobs">
+            <button type="button" id="queue-filter-clear" class="clear-circle-btn sm" hidden aria-label="Clear filter">
+              <svg viewBox="0 0 24 24" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="queue-list" id="jobs" aria-live="polite">
+          <div class="empty-card compact">
+            <p class="empty-title">No Jobs in Queue</p>
+            <p class="empty-sub">Search Apple Music or paste a link to queue your first import.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Translucent Floating 30s Audio Preview Mini-Player -->
+  <div class="mini-player-anchor" id="mini-player-wrap" hidden>
+    <div class="mini-player" role="region" aria-label="30-second audio preview player">
+      <div class="mini-player-main">
+        <div class="mini-art" id="mini-player-art"></div>
+        <div class="mini-player-meta">
+          <div class="mini-player-title" id="mini-player-title">Track Title</div>
+          <div class="mini-player-sub">
+            <span id="mini-player-artist">Artist</span>
+            <span>•</span>
+            <span class="tabular" id="mini-player-time">Preview 0:00 / 0:30</span>
+          </div>
+        </div>
+        <div class="mini-player-controls">
+          <button class="mini-play-btn" id="mini-player-toggle" type="button" aria-label="Play or pause preview"></button>
+          <button class="mini-close-btn" id="mini-player-stop" type="button" aria-label="Close preview player">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="mini-progress-track">
+        <div class="mini-progress-fill" id="mini-player-progress"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- iOS-Style Mobile Bottom Tab Bar -->
+  <nav class="mobile-tabbar" id="bottom-tabs" aria-label="Primary navigation" hidden>
+    <button class="mobile-tab active" data-tab="add" type="button" aria-pressed="true">
+      <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <span>Download</span>
+    </button>
+    <button class="mobile-tab" data-tab="queue" type="button" aria-pressed="false">
+      <span class="tab-icon-wrap">
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>
+        <span class="tab-badge" id="tab-badge" hidden>0</span>
+      </span>
+      <span>Queue</span>
+    </button>
+    <button class="mobile-tab" data-tab="settings" type="button" aria-pressed="false">
+      <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-3.5 3.6-6 8-6s8 2.5 8 6"/></svg>
+      <span>Account</span>
+    </button>
+  </nav>
+
+  <!-- Floating Apple Toast Notification Shelf -->
+  <div class="toast-shelf" id="toasts" aria-live="polite" aria-label="Notifications"></div>
+
+  <!-- Sign-In Overlay -->
+  <div class="auth-backdrop" id="connect-overlay" hidden>
+    <div class="auth-sheet">
+      <div class="auth-hero">
+        <img class="auth-icon" src="apple-touch-icon.png" alt="MusicLab" width="68" height="68">
+        <h2>MusicLab</h2>
+        <p class="auth-sub" id="auth-server-status">Sign in to access your music library &amp; downloads</p>
+      </div>
+
+      <form class="auth-form" id="login-form" novalidate>
+        <div class="grouped-fields">
+          <div class="grouped-field">
+            <label for="login-username">Username</label>
+            <input id="login-username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="e.g. bryon" required>
+          </div>
+          <div class="grouped-field">
+            <label for="login-password">Password</label>
+            <div class="password-input-row">
+              <input id="login-password" type="password" autocomplete="current-password" placeholder="Enter password" required>
+              <button class="eye-btn" id="login-password-toggle" type="button" aria-label="Show or hide password">Show</button>
+            </div>
+          </div>
+        </div>
+
+        <button class="primary-btn wide" id="login-submit-btn" type="submit">Sign In</button>
+      </form>
+
+      <form class="auth-form" id="token-form" hidden novalidate>
+        <div class="grouped-fields">
+          <div class="grouped-field">
+            <label for="token-input">Server Token</label>
+            <div class="password-input-row">
+              <input id="token-input" type="password" autocomplete="off" spellcheck="false" placeholder="Paste bearer token" required>
+              <button class="eye-btn" id="token-toggle" type="button">Show</button>
+            </div>
+          </div>
+        </div>
+        <button class="primary-btn wide" id="token-submit-btn" type="submit">Connect with Token</button>
+      </form>
+
+      <div class="auth-error-box" id="connect-error" role="alert" hidden></div>
+
+      <div class="auth-footer-links">
+        <button class="link-btn subtle" id="auth-mode-toggle" type="button">Use admin bearer token instead</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Catalog Detail Modal (Album / Playlist / Song / Artist) -->
+  <div class="modal-backdrop" id="detail-modal" role="dialog" aria-modal="true" aria-labelledby="detail-modal-title" hidden>
+    <div class="modal-sheet wide">
+      <div class="modal-sheet-header">
+        <h3 id="detail-modal-title">Details</h3>
+        <button class="modal-close-btn" id="detail-modal-close" type="button" aria-label="Close">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="modal-sheet-body" id="detail-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Job Detail Modal (Album Cover, Artist, Pipeline, Output Tracks, Logs) -->
+  <div class="modal-backdrop" id="job-modal" role="dialog" aria-modal="true" aria-labelledby="job-modal-title" hidden>
+    <div class="modal-sheet wide">
+      <div class="modal-sheet-header">
+        <h3 id="job-modal-title">Job Details</h3>
+        <button class="modal-close-btn" id="job-modal-close" type="button" aria-label="Close">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="modal-sheet-body" id="job-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Account & Settings Modal -->
+  <div class="modal-backdrop" id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title" hidden>
+    <div class="modal-sheet">
+      <div class="modal-sheet-header">
+        <h3 id="settings-modal-title">Account &amp; Settings</h3>
+        <button class="modal-close-btn" id="settings-modal-close" type="button" aria-label="Close">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="modal-sheet-body" id="settings-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Server Health Modal -->
+  <div class="modal-backdrop" id="health-popover" role="dialog" aria-modal="true" aria-labelledby="health-popover-title" hidden>
+    <div class="modal-sheet">
+      <div class="modal-sheet-header">
+        <h3 id="health-popover-title">Server Health</h3>
+        <button class="modal-close-btn" id="health-popover-close" type="button" aria-label="Close">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="modal-sheet-body" id="health-popover-body"></div>
+      <div class="modal-sheet-footer">
+        <button class="primary-btn" id="health-refresh-btn" type="button">Refresh Status</button>
+      </div>
+    </div>
+  </div>
+
+  <input type="file" id="avatar-file-input" accept="image/*" hidden>
+  <script type="module" src="app.js?v=21"></script>
+</body>
+</html>

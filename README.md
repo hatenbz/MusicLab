@@ -116,6 +116,7 @@ Download the latest `MusicLab.ipa` from [GitHub Releases](https://github.com/iha
 - **Live theming:** switch accent themes (`Music Red`, `Pride`, `Blue`, `Green`, `Purple`, `Orange`, `Indigo`) without losing your search, filters, or navigation.
 - **Notifications:** foreground banners and background job polling, with easy queue cleanup (`Clear Done` / swipe to dismiss).
 - **Dev Mode:** optional toggle in Settings for execution logs.
+- **Web UI:** built-in browser interface served directly by the backend at `http://localhost:<PORT>/` (default `3000`) for searching, queuing imports, and monitoring jobs from any browser.
 
 ---
 

@@ -116,7 +116,11 @@ else
   say "Existing bearer token preserved ($TOKEN_FILE)."
 fi
 
+PORT="$(get_env PORT)"
+PORT="${PORT:-3000}"
+
 say ""
 say "Backend setup complete."
 say "  1. Edit backend/.env (Navidrome, wrapper-lite, music folder, destinations)."
 say "  2. Start it with: cd backend && npm start"
+say "  3. Open the Web UI at: http://localhost:${PORT}/"

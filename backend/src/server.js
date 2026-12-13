@@ -3,6 +3,9 @@
  */
 
 import express from 'express';
+import { dirname, join } from 'path';
+import { existsSync } from 'fs';
+import { fileURLToPath } from 'url';
 import { config } from './config.js';
 import { requireAuth, authRouter } from './auth.js';
 import { healthRouter } from './health.js';
@@ -12,13 +15,27 @@ import { destinationsRouter } from './destinations.js';
 import { catalogRouter } from './catalog.js';
 import { recoverActiveJobs } from './jobRunner.js';
 
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const PUBLIC_DIR = join(__dirname, '..', 'public');
+
 export function createApp() {
   const app = express();
 
   app.use(express.json({ limit: '4mb' }));
 
-  // Public unauthenticated health check and login/session endpoints
+  // Public unauthenticated health check, static Web UI assets, and login/session endpoints
   app.use('/', healthRouter);
+  if (existsSync(PUBLIC_DIR)) {
+    app.use(express.static(PUBLIC_DIR, {
+      index: 'index.html',
+      redirect: false,
+      setHeaders: (res, filePath) => {
+        if (filePath.endsWith('index.html')) {
+          res.setHeader('Cache-Control', 'no-cache');
+        }
+      }
+    }));
+  }
   app.use('/auth', authRouter);
 
   // Authenticated routes
