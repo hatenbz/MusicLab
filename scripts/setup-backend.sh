@@ -7,11 +7,21 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 BACKEND_DIR="$REPO_ROOT/backend"
+TOOLS_DIR="$BACKEND_DIR/tools"
 ENV_FILE="$BACKEND_DIR/.env"
 AMDL_REPO="https://github.com/zhaarey/apple-music-alac-atmos-downloader.git"
-DEFAULT_AMDL_DIR="$HOME/apple-music-downloader"
+WRAPPER_REPO="https://github.com/WorldObservationLog/wrapper.git"
+DEFAULT_AMDL_DIR="$TOOLS_DIR/apple-music-downloader"
+DEFAULT_WRAPPER_DIR="$TOOLS_DIR/wrapper-lite"
 
 say() { printf '%s\n' "$*"; }
+
+say "=================================================================="
+say "DISCLAIMER: Use MusicLab, amdl, and wrapper-lite at your own risk."
+say "You must know what you are doing and are responsible for your own"
+say "Apple Music account, server security, and compliance with local laws."
+say "=================================================================="
+say ""
 
 ask_yes() {
   local reply=""
@@ -55,7 +65,7 @@ fi
 AMDL_DIR=""
 AMDL_BIN="./amdl"
 
-for candidate in "${AMDL_CWD:-}" "$(get_env AMDL_CWD)" "$DEFAULT_AMDL_DIR"; do
+for candidate in "${AMDL_CWD:-}" "$(get_env AMDL_CWD)" "$DEFAULT_AMDL_DIR" "$HOME/apple-music-downloader"; do
   if [ -n "$candidate" ] && has_amdl "$candidate"; then
     AMDL_DIR="$candidate"
     break
@@ -130,12 +140,20 @@ fi
 
 if ask_yes "Set up/authenticate wrapper-lite (rootless Apple ID/DRM helper on 127.0.0.1:12340)?"; then
   WRAPPER_BIN=""
-  for candidate in "$HOME/wrapper-lite/wrapper-lite" "$AMDL_DIR/wrapper-lite" "$(command -v wrapper-lite 2>/dev/null || true)"; do
+  for candidate in "$DEFAULT_WRAPPER_DIR/wrapper-lite" "$HOME/wrapper-lite/wrapper-lite" "$AMDL_DIR/wrapper-lite" "$(command -v wrapper-lite 2>/dev/null || true)"; do
     if [ -n "$candidate" ] && [ -x "$candidate" ]; then
       WRAPPER_BIN="$candidate"
       break
     fi
   done
+  if [ -z "$WRAPPER_BIN" ] && [ ! -d "$DEFAULT_WRAPPER_DIR" ] && command -v git >/dev/null 2>&1; then
+    if ask_yes "Clone wrapper-lite (WorldObservationLog/wrapper, lite branch) into $DEFAULT_WRAPPER_DIR?"; then
+      mkdir -p "$TOOLS_DIR"
+      git clone -b lite "$WRAPPER_REPO" "$DEFAULT_WRAPPER_DIR"
+      say "Cloned wrapper-lite into $DEFAULT_WRAPPER_DIR."
+      [ -x "$DEFAULT_WRAPPER_DIR/wrapper-lite" ] && WRAPPER_BIN="$DEFAULT_WRAPPER_DIR/wrapper-lite"
+    fi
+  fi
   if [ -z "$WRAPPER_BIN" ]; then
     printf 'Enter the path to your wrapper-lite binary (or leave blank to skip): '
     read -r WRAPPER_INPUT || true
