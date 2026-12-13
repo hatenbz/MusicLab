@@ -2,11 +2,11 @@
 """
 generate_theme_icons.py - Build alternate app icons for each accent theme.
 
-The primary icon (Resources/AppIcon.png) is kept for the default "Music Red"
-theme. Every other accent gets a variant with the theme's gradient behind the
-same white glyph. Output is written to MusicLab/Resources/Icons/ as loose PNGs,
-which is what iOS requires for CFBundleAlternateIcons (asset catalogs are not
-supported by xtool).
+Every accent gets a variant with the theme's gradient behind the same white
+glyph. Output is written to MusicLab/Resources/Icons/ as loose, opaque RGB PNGs
+(no alpha channel), which is what iOS requires for CFBundleAlternateIcons;
+asset catalogs are not supported by xtool. The primary icon
+(Resources/AppIcon.png) remains the untouched default.
 
 Usage: python3 scripts/generate_theme_icons.py
 """
@@ -33,6 +33,7 @@ SIZES = {
 # Keep in sync with AccentOption.gradient in MusicLab/Sources/MusicLab/DesignSystem/Theme.swift.
 # (start, end) for diagonal gradients; pride is a six-stop vertical rainbow.
 GRADIENTS = {
+    "MusicRed": [(0.980, 0.160, 0.280), (0.850, 0.100, 0.450)],
     "Pride": [
         (0.894, 0.012, 0.012),
         (1.000, 0.549, 0.000),
@@ -79,8 +80,10 @@ def glyph_mask():
 
 
 def render(colors, vertical=False):
-    canvas = gradient_layer(colors, vertical=vertical).convert("RGBA")
-    white = Image.new("RGBA", canvas.size, (255, 255, 255, 255))
+    # iOS renders icons that carry an alpha channel as a black square, so keep
+    # the output as opaque RGB.
+    canvas = gradient_layer(colors, vertical=vertical)
+    white = Image.new("RGB", canvas.size, (255, 255, 255))
     canvas.paste(white, mask=glyph_mask())
     return canvas
 

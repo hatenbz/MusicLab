@@ -30,10 +30,11 @@ public final class ThemeManager: ObservableObject {
 
     /// Selects an accent, applies it app-wide, and persists the choice.
     public func setAccent(_ option: AccentOption) {
-        guard option != accentOption else { return }
-        accentOption = option
-        Theme.currentAccent = option
-        UserDefaults.standard.set(option.rawValue, forKey: Self.accentDefaultsKey)
+        if option != accentOption {
+            accentOption = option
+            Theme.currentAccent = option
+            UserDefaults.standard.set(option.rawValue, forKey: Self.accentDefaultsKey)
+        }
         applyAppIcon(for: option)
     }
 
@@ -53,10 +54,9 @@ public final class ThemeManager: ObservableObject {
 }
 
 private extension AccentOption {
-    /// `nil` means the primary icon (used for the default Music Red theme).
-    var alternateIconName: String? {
+    var alternateIconName: String {
         switch self {
-        case .musicRed: return nil
+        case .musicRed: return "AppIcon-MusicRed"
         case .pride: return "AppIcon-Pride"
         case .blue: return "AppIcon-Blue"
         case .green: return "AppIcon-Green"

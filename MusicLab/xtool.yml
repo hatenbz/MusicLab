@@ -3,6 +3,10 @@ bundleID: com.nbz.MusicLab
 infoPath: Resources/Info.plist
 iconPath: Resources/AppIcon.png
 resources:
+  - Resources/Icons/AppIcon-MusicRed@2x.png
+  - Resources/Icons/AppIcon-MusicRed@3x.png
+  - Resources/Icons/AppIcon-MusicRed@2x~ipad.png
+  - Resources/Icons/AppIcon-MusicRed@3x~ipad.png
   - Resources/Icons/AppIcon-Pride@2x.png
   - Resources/Icons/AppIcon-Pride@3x.png
   - Resources/Icons/AppIcon-Pride@2x~ipad.png
