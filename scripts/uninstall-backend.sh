@@ -94,12 +94,31 @@ say ""
 
 INIT_SYSTEM="$(detect_init)"
 if [ "$INIT_SYSTEM" != "unknown" ]; then
-  say "Step 1: Background Services ($INIT_SYSTEM)"
-  say "  - 'y': Stops and removes 'musiclab-backend' and 'wrapper-lite' services."
-  say "  - 'n': Leaves background services alone."
-  if ask_yes "Stop and remove MusicLab background services (if installed)?"; then
+  say "Step 1: Background Services & Running Processes ($INIT_SYSTEM)"
+  say "  - 'y': Stops and removes 'musiclab-backend' and 'wrapper-lite' services,"
+  say "         and stops any running wrapper-lite / backend processes."
+  say "  - 'n': Leaves background services and running processes alone."
+  if ask_yes "Stop and remove MusicLab & wrapper-lite services/processes?"; then
     remove_service "$INIT_SYSTEM" "musiclab-backend"
     remove_service "$INIT_SYSTEM" "wrapper-lite"
+    if command -v pkill >/dev/null 2>&1; then
+      pkill -f "$BACKEND_DIR/src/server.js" 2>/dev/null || true
+      pkill -f "wrapper-lite" 2>/dev/null || true
+      pkill -f "$BACKEND_DIR/tools/wrapper-lite" 2>/dev/null || true
+    fi
+    say "Stopped any running MusicLab and wrapper-lite processes."
+  fi
+else
+  say "Step 1: Running Processes"
+  say "  - 'y': Stops any running MusicLab backend or wrapper-lite processes."
+  say "  - 'n': Leaves running processes alone."
+  if ask_yes "Stop any running MusicLab & wrapper-lite processes?"; then
+    if command -v pkill >/dev/null 2>&1; then
+      pkill -f "$BACKEND_DIR/src/server.js" 2>/dev/null || true
+      pkill -f "wrapper-lite" 2>/dev/null || true
+      pkill -f "$BACKEND_DIR/tools/wrapper-lite" 2>/dev/null || true
+    fi
+    say "Stopped any running MusicLab and wrapper-lite processes."
   fi
 fi
 
