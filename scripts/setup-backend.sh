@@ -128,12 +128,25 @@ if [ ! -f "$AMDL_DIR/config.yaml" ] && [ -f "$AMDL_DIR/config.yaml.example" ]; t
   say "Created $AMDL_DIR/config.yaml from config.yaml.example."
 fi
 
-if has_amdl "$AMDL_DIR" && ask_yes "Authenticate amdl with Apple Music (Apple ID & password) now?"; then
-  say "Launching amdl for Apple Music authentication..."
-  if (cd "$AMDL_DIR" && "$AMDL_BIN"); then
-    say "amdl authentication finished."
+if ask_yes "Set up/authenticate wrapper-lite (rootless Apple ID/DRM helper on 127.0.0.1:12340)?"; then
+  WRAPPER_BIN=""
+  for candidate in "$HOME/wrapper-lite/wrapper-lite" "$AMDL_DIR/wrapper-lite" "$(command -v wrapper-lite 2>/dev/null || true)"; do
+    if [ -n "$candidate" ] && [ -x "$candidate" ]; then
+      WRAPPER_BIN="$candidate"
+      break
+    fi
+  done
+  if [ -z "$WRAPPER_BIN" ]; then
+    printf 'Enter the path to your wrapper-lite binary (or leave blank to skip): '
+    read -r WRAPPER_INPUT || true
+    WRAPPER_INPUT="${WRAPPER_INPUT/#\~/$HOME}"
+    [ -x "$WRAPPER_INPUT" ] && WRAPPER_BIN="$WRAPPER_INPUT"
+  fi
+  if [ -n "$WRAPPER_BIN" ]; then
+    say "Launching wrapper-lite (sign in with your Apple ID & password, then Ctrl+C if needed)..."
+    (cd "$(dirname "$WRAPPER_BIN")" && "$WRAPPER_BIN") || true
   else
-    say "Warning: amdl exited non-zero; you can re-run it later from $AMDL_DIR."
+    say "Skipped wrapper-lite (binary not found). You can start it later on 127.0.0.1:12340."
   fi
 fi
 
