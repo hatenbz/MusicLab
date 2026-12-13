@@ -99,6 +99,21 @@ set_env AMDL_CWD "$AMDL_DIR"
 set_env AMDL_BIN "$AMDL_BIN"
 say "Using amdl: $AMDL_DIR (bin: $AMDL_BIN)"
 
+if [ -f "$AMDL_DIR/config.yaml" ] && ask_yes "Configure Apple Music media-user-token in $AMDL_DIR/config.yaml now?"; then
+  printf 'Paste your Apple Music media-user-token: '
+  read -r AM_TOKEN || true
+  if [ -n "$AM_TOKEN" ]; then
+    if grep -q "^media-user-token:" "$AMDL_DIR/config.yaml"; then
+      sed -i "s|^media-user-token:.*|media-user-token: \"$AM_TOKEN\"|" "$AMDL_DIR/config.yaml"
+    else
+      printf '\nmedia-user-token: "%s"\n' "$AM_TOKEN" >> "$AMDL_DIR/config.yaml"
+    fi
+    say "Updated media-user-token in $AMDL_DIR/config.yaml."
+  else
+    say "Skipped (empty token)."
+  fi
+fi
+
 say "Installing backend dependencies..."
 npm install --no-fund --no-audit
 
@@ -228,6 +243,13 @@ if [ "$INIT_SYSTEM" != "unknown" ]; then
       SERVICE_INSTALLED=1
     fi
   fi
+fi
+
+printf 'Keep only the backend files (remove iOS app source in MusicLab/)? [y/N] '
+read -r KEEP_BACKEND_ONLY || true
+if [[ "${KEEP_BACKEND_ONLY:-}" =~ ^[Yy] ]]; then
+  rm -rf "$REPO_ROOT/MusicLab"
+  say "Removed iOS app source ($REPO_ROOT/MusicLab)."
 fi
 
 say ""
