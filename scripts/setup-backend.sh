@@ -119,8 +119,110 @@ fi
 PORT="$(get_env PORT)"
 PORT="${PORT:-3000}"
 
+detect_init() {
+  if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
+    echo "systemd"
+  elif command -v rc-service >/dev/null 2>&1 || [ -d /run/openrc ]; then
+    echo "openrc"
+  elif command -v sv >/dev/null 2>&1 && { [ -d /etc/sv ] || [ -d /var/service ]; }; then
+    echo "runit"
+  elif command -v s6-rc >/dev/null 2>&1 || command -v s6-svc >/dev/null 2>&1; then
+    echo "s6"
+  else
+    echo "unknown"
+  fi
+}
+
+install_service() {
+  local init="$1"
+  local node_bin run_user run_group
+  node_bin="$(command -v node)"
+  run_user="${SUDO_USER:-$(id -un)}"
+  run_group="$(id -gn "$run_user")"
+
+  case "$init" in
+    systemd)
+      sudo tee /etc/systemd/system/musiclab-backend.service >/dev/null <<EOF
+[Unit]
+Description=MusicLab Backend
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=$run_user
+Group=$run_group
+WorkingDirectory=$BACKEND_DIR
+ExecStart=$node_bin $BACKEND_DIR/src/server.js
+Restart=on-failure
+RestartSec=5
+Environment=NODE_ENV=production
+
+[Install]
+WantedBy=multi-user.target
+EOF
+      sudo systemctl daemon-reload
+      sudo systemctl enable --now musiclab-backend
+      say "Installed and started systemd service: musiclab-backend"
+      ;;
+    openrc)
+      sudo tee /etc/init.d/musiclab-backend >/dev/null <<EOF
+#!/sbin/openrc-run
+name="musiclab-backend"
+description="MusicLab Backend"
+command="$node_bin"
+command_args="$BACKEND_DIR/src/server.js"
+command_user="$run_user:$run_group"
+directory="$BACKEND_DIR"
+command_background=true
+pidfile="/run/\${RC_SVCNAME}.pid"
+
+depend() {
+  need net
+}
+EOF
+      sudo chmod +x /etc/init.d/musiclab-backend
+      sudo rc-update add musiclab-backend default
+      sudo rc-service musiclab-backend restart
+      say "Installed and started OpenRC service: musiclab-backend"
+      ;;
+    runit)
+      local sv_dir="/etc/sv/musiclab-backend"
+      local service_dir="/var/service"
+      [ -d /run/runit/service ] && [ ! -d /var/service ] && service_dir="/run/runit/service"
+      sudo mkdir -p "$sv_dir"
+      sudo tee "$sv_dir/run" >/dev/null <<EOF
+#!/bin/sh
+cd "$BACKEND_DIR" || exit 1
+exec chpst -u "$run_user:$run_group" "$node_bin" "$BACKEND_DIR/src/server.js" 2>&1
+EOF
+      sudo chmod +x "$sv_dir/run"
+      sudo ln -sf "$sv_dir" "$service_dir/musiclab-backend"
+      say "Installed and enabled runit service: musiclab-backend"
+      ;;
+    *)
+      say "Automatic service setup is not supported for init '$init'. Start manually with: cd backend && npm start"
+      return 1
+      ;;
+  esac
+}
+
+INIT_SYSTEM="$(detect_init)"
+SERVICE_INSTALLED=0
+if [ "$INIT_SYSTEM" != "unknown" ]; then
+  if ask_yes "Detected $INIT_SYSTEM. Install and start musiclab-backend as a service?"; then
+    if install_service "$INIT_SYSTEM"; then
+      SERVICE_INSTALLED=1
+    fi
+  fi
+fi
+
 say ""
 say "Backend setup complete."
 say "  1. Edit backend/.env (Navidrome, wrapper-lite, music folder, destinations)."
-say "  2. Start it with: cd backend && npm start"
+if [ "$SERVICE_INSTALLED" -eq 1 ]; then
+  say "  2. Service 'musiclab-backend' is running ($INIT_SYSTEM)."
+else
+  say "  2. Start it with: cd backend && npm start"
+fi
 say "  3. Open the Web UI at: http://localhost:${PORT}/"
