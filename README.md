@@ -59,6 +59,12 @@ npm start
 
 Need more detail (systemd/OpenRC services, the `amdl` CLI, DRM helpers, Navidrome integration)? See the [Self-Hosting Setup Guide](docs/SETUP_GUIDE.md).
 
+To cleanly uninstall the backend (stops services and optionally removes tools/data while keeping your music library untouched):
+
+```bash
+./scripts/uninstall-backend.sh
+```
+
 ### 2. Install the iOS App
 
 **Option A: SideStore (recommended, supports auto-updates)**
