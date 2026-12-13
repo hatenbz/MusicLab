@@ -128,26 +128,12 @@ if [ ! -f "$AMDL_DIR/config.yaml" ] && [ -f "$AMDL_DIR/config.yaml.example" ]; t
   say "Created $AMDL_DIR/config.yaml from config.yaml.example."
 fi
 
-if [ -f "$AMDL_DIR/config.yaml" ] && ask_yes "Authenticate amdl with Apple Music (media-user-token) now?"; then
-  printf 'Paste your Apple Music media-user-token: '
-  read -r AM_TOKEN || true
-  if [ -n "$AM_TOKEN" ]; then
-    if grep -q "^media-user-token:" "$AMDL_DIR/config.yaml"; then
-      sed -i "s|^media-user-token:.*|media-user-token: \"$AM_TOKEN\"|" "$AMDL_DIR/config.yaml"
-    else
-      printf '\nmedia-user-token: "%s"\n' "$AM_TOKEN" >> "$AMDL_DIR/config.yaml"
-    fi
-    say "Updated media-user-token in $AMDL_DIR/config.yaml."
-    if has_amdl "$AMDL_DIR"; then
-      say "Testing amdl..."
-      if (cd "$AMDL_DIR" && "$AMDL_BIN" --help >/dev/null 2>&1); then
-        say "amdl binary ran successfully with your config."
-      else
-        say "Warning: amdl exited non-zero during check; verify $AMDL_DIR/config.yaml and wrapper-lite if needed."
-      fi
-    fi
+if has_amdl "$AMDL_DIR" && ask_yes "Authenticate amdl with Apple Music (Apple ID & password) now?"; then
+  say "Launching amdl for Apple Music authentication..."
+  if (cd "$AMDL_DIR" && "$AMDL_BIN"); then
+    say "amdl authentication finished."
   else
-    say "Skipped (empty token)."
+    say "Warning: amdl exited non-zero; you can re-run it later from $AMDL_DIR."
   fi
 fi
 
