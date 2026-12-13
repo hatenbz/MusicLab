@@ -133,16 +133,29 @@ detect_init() {
   fi
 }
 
+as_root() {
+  if [ "$(id -u)" -eq 0 ]; then
+    "$@"
+  elif command -v sudo >/dev/null 2>&1; then
+    sudo "$@"
+  elif command -v doas >/dev/null 2>&1; then
+    doas "$@"
+  else
+    say "Error: root privileges (sudo or doas) are required to install the service."
+    return 1
+  fi
+}
+
 install_service() {
   local init="$1"
   local node_bin run_user run_group
   node_bin="$(command -v node)"
-  run_user="${SUDO_USER:-$(id -un)}"
+  run_user="${SUDO_USER:-${DOAS_USER:-$(id -un)}}"
   run_group="$(id -gn "$run_user")"
 
   case "$init" in
     systemd)
-      sudo tee /etc/systemd/system/musiclab-backend.service >/dev/null <<EOF
+      as_root tee /etc/systemd/system/musiclab-backend.service >/dev/null <<EOF
 [Unit]
 Description=MusicLab Backend
 After=network-online.target
@@ -161,12 +174,12 @@ Environment=NODE_ENV=production
 [Install]
 WantedBy=multi-user.target
 EOF
-      sudo systemctl daemon-reload
-      sudo systemctl enable --now musiclab-backend
+      as_root systemctl daemon-reload
+      as_root systemctl enable --now musiclab-backend
       say "Installed and started systemd service: musiclab-backend"
       ;;
     openrc)
-      sudo tee /etc/init.d/musiclab-backend >/dev/null <<EOF
+      as_root tee /etc/init.d/musiclab-backend >/dev/null <<EOF
 #!/sbin/openrc-run
 name="musiclab-backend"
 description="MusicLab Backend"
@@ -181,23 +194,23 @@ depend() {
   need net
 }
 EOF
-      sudo chmod +x /etc/init.d/musiclab-backend
-      sudo rc-update add musiclab-backend default
-      sudo rc-service musiclab-backend restart
+      as_root chmod +x /etc/init.d/musiclab-backend
+      as_root rc-update add musiclab-backend default
+      as_root rc-service musiclab-backend restart
       say "Installed and started OpenRC service: musiclab-backend"
       ;;
     runit)
       local sv_dir="/etc/sv/musiclab-backend"
       local service_dir="/var/service"
       [ -d /run/runit/service ] && [ ! -d /var/service ] && service_dir="/run/runit/service"
-      sudo mkdir -p "$sv_dir"
-      sudo tee "$sv_dir/run" >/dev/null <<EOF
+      as_root mkdir -p "$sv_dir"
+      as_root tee "$sv_dir/run" >/dev/null <<EOF
 #!/bin/sh
 cd "$BACKEND_DIR" || exit 1
 exec chpst -u "$run_user:$run_group" "$node_bin" "$BACKEND_DIR/src/server.js" 2>&1
 EOF
-      sudo chmod +x "$sv_dir/run"
-      sudo ln -sf "$sv_dir" "$service_dir/musiclab-backend"
+      as_root chmod +x "$sv_dir/run"
+      as_root ln -sf "$sv_dir" "$service_dir/musiclab-backend"
       say "Installed and enabled runit service: musiclab-backend"
       ;;
     *)
