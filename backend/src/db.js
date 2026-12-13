@@ -317,7 +317,7 @@ export function insertJob(job) {
     job.artwork_url ?? null,
     job.state,
     job.stage,
-    job.progress_hint,
+    job.progress_hint ?? null,
     job.destination_id ?? null,
     job.destination_path ?? null,
     job.owner_user_id ?? null,
