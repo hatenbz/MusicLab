@@ -84,11 +84,6 @@ export const config = {
     url: e.WRAPPER_LITE_URL ?? 'http://127.0.0.1:12340',
   },
 
-  monitor: {
-    malojaUrl: e.MALOJA_URL ?? 'http://127.0.0.1:42010',
-    storefront: e.APPLE_STOREFRONT ?? 'us',
-  },
-
   // Log sources for GET /logs. Empty path => that source is unavailable.
   logs: {
     file:       e.LOG_FILE       ?? '',

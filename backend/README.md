@@ -72,7 +72,11 @@ See `.env.example` for full options:
 ## 3. Endpoints Overview
 
 - `GET /health` (Public): Service status, dependencies check (`amdl`, `wrapper-lite`, `navidrome`).
-- `GET /catalog/search?term=...` (Auth): Proxies search to Apple Music Web API using scraped bearer token.
+- `GET /catalog/search?term=...` (Auth): Proxies Apple Music catalog search.
+- `GET /catalog/resolve?url=...` (Auth): Resolves an Apple Music URL to its catalog item.
+- `GET /catalog/albums/:id` (Auth): Fetches album metadata and tracklist.
+- `GET /catalog/playlists/:id` (Auth): Fetches playlist metadata and tracklist.
+- `GET /catalog/artists/:id` (Auth): Fetches artist details and discography.
 - `POST /jobs` (Auth): Creates and queues an import job for a validated Apple Music URL.
 - `GET /jobs?status=...&limit=...` (Auth): Lists recent import jobs.
 - `GET /jobs/:id` (Auth): Detailed status, log tails (`stdoutTail`, `stderrTail`), and track list.

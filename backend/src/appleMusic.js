@@ -15,6 +15,7 @@
  */
 
 import { getAnonymousAmpToken } from './ampToken.js';
+import { parseAppleMusicUrl } from './urlParser.js';
 
 const AMP_BASE = 'https://amp-api.music.apple.com';
 const TRACKS_PAGE_SIZE = 100;
@@ -25,6 +26,82 @@ function ampHeaders(token) {
     Authorization: `Bearer ${token}`,
     Origin: 'https://music.apple.com'
   };
+}
+
+export function formatArtworkUrl(artwork, size = 600) {
+  const raw = artwork?.url;
+  if (typeof raw !== 'string' || !raw.trim()) return '';
+  return raw
+    .replace('{w}', String(size))
+    .replace('{h}', String(size))
+    .replace('{f}', 'jpg');
+}
+
+function normalizeTrackItem(item, storefront, parentType, parentId, fallbackArtist, index) {
+  const attrs = item?.attributes || {};
+  const id = String(item?.id || '');
+  const fallbackUrl = parentType === 'album' && parentId
+    ? `https://music.apple.com/${storefront}/album/${parentId}?i=${id}`
+    : songUrl(storefront, id);
+  return {
+    id,
+    trackNumber: parentType === 'playlist' ? index : (attrs.trackNumber ?? index),
+    title: attrs.name || '',
+    artistName: attrs.artistName || fallbackArtist || '',
+    albumName: attrs.albumName || '',
+    durationInMillis: attrs.durationInMillis || 0,
+    isExplicit: attrs.contentRating === 'explicit',
+    appleMusicUrl: attrs.url || fallbackUrl,
+    previewUrl: attrs.previews?.[0]?.url || null,
+  };
+}
+
+function normalizeCatalogResource(item, type, storefront, tracks = null) {
+  if (!item?.attributes) return null;
+  const attrs = item.attributes;
+  let artistName = attrs.artistName || '';
+  if (type === 'playlist') {
+    artistName = attrs.curatorName || attrs.artistName || 'Apple Music';
+  } else if (type === 'artist') {
+    artistName = attrs.artistName || attrs.name || '';
+  }
+
+  const inlineTracks = Array.isArray(tracks)
+    ? tracks
+    : (item.relationships?.tracks?.data || [])
+        .filter((t) => t?.attributes)
+        .map((t, idx) => normalizeTrackItem(t, storefront, type, item.id, artistName, idx + 1));
+
+  return {
+    id: item.id,
+    type,
+    title: attrs.name || '',
+    artistName,
+    albumName: attrs.albumName || '',
+    releaseDate: attrs.releaseDate || '',
+    artworkUrl: formatArtworkUrl(attrs.artwork, 600),
+    trackCount: Math.max(attrs.trackCount || 0, inlineTracks.length),
+    appleMusicUrl: attrs.url || `https://music.apple.com/${storefront}/${type}/${item.id}`,
+    genre: attrs.genreNames?.[0] || '',
+    isSingle: Boolean(attrs.isSingle),
+    previewUrl: attrs.previews?.[0]?.url || null,
+    tracks: inlineTracks,
+  };
+}
+
+async function ampJson(url, options = {}) {
+  const fetchImpl = options.fetchImpl || fetch;
+  const token = options.token || await getAnonymousAmpToken();
+  const res = await fetchImpl(url, {
+    headers: ampHeaders(token),
+    signal: options.signal ?? AbortSignal.timeout(10000)
+  });
+  if (!res.ok) {
+    const err = new Error(`Apple Music API error: ${res.status}`);
+    err.status = res.status;
+    throw err;
+  }
+  return res.json();
 }
 
 /**
@@ -127,10 +204,179 @@ export async function fetchCatalogMetadata(parsed, options = {}) {
   }
   artistName = typeof artistName === 'string' && artistName.trim() ? artistName.trim() : null;
 
-  const rawArtwork = attrs.artwork?.url;
-  const artworkUrl = typeof rawArtwork === 'string' && rawArtwork.trim()
-    ? rawArtwork.replace('{w}', '600').replace('{h}', '600').replace('{f}', 'jpg')
-    : null;
+  const artworkUrl = formatArtworkUrl(attrs.artwork, 600) || null;
 
   return { title, artistName, artworkUrl };
+}
+
+/** Shared paginated track fetcher for both catalog albums and catalog playlists. */
+async function paginateTrackRelationship(
+  storefront,
+  parentType,
+  parentId,
+  fallbackArtist,
+  initialTracks,
+  initialNextPath,
+  options = {}
+) {
+  const tracks = [...initialTracks];
+  let nextPath = initialNextPath;
+  const seen = new Set();
+
+  for (let page = 0; nextPath && page < MAX_PAGES; page++) {
+    if (seen.has(nextPath)) break;
+    seen.add(nextPath);
+
+    const url = new URL(nextPath, AMP_BASE);
+    if (!url.searchParams.has('limit')) url.searchParams.set('limit', String(TRACKS_PAGE_SIZE));
+    if (!url.searchParams.has('l')) url.searchParams.set('l', 'en-US');
+
+    const body = await ampJson(url.toString(), options);
+    const items = (body?.data || []).filter((t) => t?.attributes);
+    if (items.length === 0) break;
+
+    for (const t of items) {
+      tracks.push(normalizeTrackItem(t, storefront, parentType, parentId, fallbackArtist, tracks.length + 1));
+    }
+    nextPath = body?.next || null;
+  }
+
+  return tracks;
+}
+
+/** Search Apple Music catalog for albums, songs, playlists, and artists (including 30s preview URLs). */
+export async function searchCatalog(
+  { term, types = 'albums,songs,playlists,artists', storefront = 'us', limit = 20 },
+  options = {}
+) {
+  const ampUrl = new URL(`${AMP_BASE}/v1/catalog/${encodeURIComponent(storefront)}/search`);
+  ampUrl.searchParams.set('term', String(term || '').trim());
+  ampUrl.searchParams.set('types', types);
+  ampUrl.searchParams.set('limit', String(limit));
+  ampUrl.searchParams.set('l', 'en-US');
+
+  const data = await ampJson(ampUrl.toString(), options);
+  const mapList = (arr, itemType) =>
+    (arr || []).map((item) => normalizeCatalogResource(item, itemType, storefront)).filter(Boolean);
+
+  return {
+    albums: mapList(data.results?.albums?.data, 'album'),
+    songs: mapList(data.results?.songs?.data, 'song'),
+    playlists: mapList(data.results?.playlists?.data, 'playlist'),
+    artists: mapList(data.results?.artists?.data, 'artist'),
+  };
+}
+
+/** Fetch full catalog album metadata + paginated tracks (with preview URLs). */
+export async function fetchAlbumDetails(storefront, albumId, options = {}) {
+  const sf = encodeURIComponent(storefront);
+  const id = encodeURIComponent(albumId);
+  const body = await ampJson(`${AMP_BASE}/v1/catalog/${sf}/albums/${id}?include=tracks&l=en-US`, options);
+  const resource = body?.data?.[0];
+  const base = normalizeCatalogResource(resource, 'album', storefront);
+  if (!base) return null;
+
+  const tracks = await paginateTrackRelationship(
+    storefront,
+    'album',
+    albumId,
+    base.artistName,
+    base.tracks,
+    resource.relationships?.tracks?.next || null,
+    options
+  );
+  return { ...base, trackCount: Math.max(base.trackCount, tracks.length), tracks };
+}
+
+/** Fetch full catalog playlist metadata + paginated tracks beyond 100 songs (with preview URLs). */
+export async function fetchPlaylistDetails(storefront, playlistId, options = {}) {
+  if (String(playlistId).startsWith('p.')) return null;
+  const sf = encodeURIComponent(storefront);
+  const id = encodeURIComponent(playlistId);
+  const body = await ampJson(`${AMP_BASE}/v1/catalog/${sf}/playlists/${id}?include=tracks&l=en-US`, options);
+  const resource = body?.data?.[0];
+  const base = normalizeCatalogResource(resource, 'playlist', storefront);
+  if (!base) return null;
+
+  const initialNext = resource.relationships?.tracks
+    ? (resource.relationships.tracks.next || null)
+    : `/v1/catalog/${sf}/playlists/${id}/tracks?limit=${TRACKS_PAGE_SIZE}&l=en-US`;
+
+  const tracks = await paginateTrackRelationship(
+    storefront,
+    'playlist',
+    playlistId,
+    base.artistName,
+    base.tracks,
+    initialNext,
+    options
+  );
+  return { ...base, trackCount: Math.max(base.trackCount, tracks.length), tracks };
+}
+
+/** Fetch artist profile + discography albums. */
+export async function fetchArtistDetails(storefront, artistId, options = {}) {
+  const sf = encodeURIComponent(storefront);
+  const id = encodeURIComponent(artistId);
+  const [artistRes, albumsRes] = await Promise.allSettled([
+    ampJson(`${AMP_BASE}/v1/catalog/${sf}/artists/${id}?l=en-US`, options),
+    ampJson(`${AMP_BASE}/v1/catalog/${sf}/artists/${id}/albums?limit=100&l=en-US`, options),
+  ]);
+
+  const artistResource = artistRes.status === 'fulfilled' ? artistRes.value?.data?.[0] : null;
+  const artist = normalizeCatalogResource(artistResource, 'artist', storefront);
+  const albumList = albumsRes.status === 'fulfilled' ? (albumsRes.value?.data || []) : [];
+  const albums = albumList
+    .map((item) => normalizeCatalogResource(item, 'album', storefront))
+    .filter(Boolean);
+
+  if (!artist && albums.length === 0) return null;
+  return { artist, albums };
+}
+
+/** Resolve any public Apple Music link into a rich item (plus albums for artists). */
+export async function resolveCatalogUrl(rawUrl, options = {}) {
+  const parsed = parseAppleMusicUrl(rawUrl);
+  if (!parsed.valid) {
+    const err = new Error(parsed.error || 'Invalid Apple Music URL.');
+    err.code = 'INVALID_URL';
+    throw err;
+  }
+
+  const sf = parsed.storefront;
+  if (parsed.type === 'album') {
+    const item = await fetchAlbumDetails(sf, parsed.id, options);
+    return item ? { item } : null;
+  }
+  if (parsed.type === 'playlist') {
+    const item = await fetchPlaylistDetails(sf, parsed.id, options);
+    return item ? { item } : null;
+  }
+  if (parsed.type === 'song') {
+    const body = await ampJson(
+      `${AMP_BASE}/v1/catalog/${encodeURIComponent(sf)}/songs/${encodeURIComponent(parsed.id)}?l=en-US`,
+      options
+    );
+    const item = normalizeCatalogResource(body?.data?.[0], 'song', sf);
+    return item ? { item } : null;
+  }
+  if (parsed.type === 'artist') {
+    const details = await fetchArtistDetails(sf, parsed.id, options);
+    if (!details) return null;
+    return {
+      item: details.artist || {
+        id: parsed.id,
+        type: 'artist',
+        title: `Artist ${parsed.id}`,
+        artistName: `Artist ${parsed.id}`,
+        artworkUrl: '',
+        appleMusicUrl: parsed.cleanUrl,
+        genre: '',
+        trackCount: 0,
+        tracks: [],
+      },
+      albums: details.albums,
+    };
+  }
+  return null;
 }

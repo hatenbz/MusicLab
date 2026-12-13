@@ -1,11 +1,33 @@
 /**
- * catalog.js — Apple Music catalog proxy routes.
+ * catalog.js — Apple Music catalog proxy routes for search, URL resolution,
+ * album/playlist tracklists (with pagination), and artist discographies.
  */
 
 import { Router } from 'express';
-import { getAnonymousAmpToken } from './ampToken.js';
+import {
+  searchCatalog,
+  fetchAlbumDetails,
+  fetchPlaylistDetails,
+  fetchArtistDetails,
+  resolveCatalogUrl,
+} from './appleMusic.js';
 
 export const catalogRouter = Router();
+
+function sendCatalogError(res, err, fallbackMessage = 'Apple Music catalog lookup failed.') {
+  if (err?.code === 'INVALID_URL') {
+    return res.status(400).json({ error: { code: 'INVALID_URL', message: err.message } });
+  }
+  const status = Number.isInteger(err?.status) && err.status >= 400 && err.status < 600
+    ? err.status
+    : 500;
+  return res.status(status).json({
+    error: {
+      code: status === 404 ? 'NOT_FOUND' : 'UPSTREAM_ERROR',
+      message: err?.message || fallbackMessage,
+    }
+  });
+}
 
 catalogRouter.get('/search', async (req, res) => {
   const { term, types = 'albums,songs,playlists,artists', storefront = 'us', limit = '20' } = req.query;
@@ -22,107 +44,80 @@ catalogRouter.get('/search', async (req, res) => {
   const parsedLimit = Math.min(Math.max(parseInt(limit, 10) || 20, 1), 50);
 
   try {
-    const token = await getAnonymousAmpToken();
-    const ampUrl = new URL(`https://amp-api.music.apple.com/v1/catalog/${encodeURIComponent(storefront)}/search`);
-    ampUrl.searchParams.set('term', term.trim());
-    ampUrl.searchParams.set('types', types);
-    ampUrl.searchParams.set('limit', String(parsedLimit));
-
-    const response = await fetch(ampUrl.toString(), {
-      headers: {
-        'Authorization': `Bearer ${token}`,
-        'Origin': 'https://music.apple.com'
-      }
+    const results = await searchCatalog({
+      term,
+      types: String(types),
+      storefront: String(storefront),
+      limit: parsedLimit,
     });
-
-    if (!response.ok) {
-      const errText = await response.text();
-      return res.status(response.status).json({
-        error: {
-          code: 'UPSTREAM_ERROR',
-          message: `Apple Music API error: ${response.status}`,
-          details: errText
-        }
-      });
-    }
-
-    const data = await response.json();
-    const results = {
-      albums: [],
-      songs: [],
-      playlists: [],
-      artists: []
-    };
-
-    if (data.results?.albums?.data) {
-      results.albums = data.results.albums.data.map(item => ({
-        id: item.id,
-        type: 'album',
-        title: item.attributes?.name || '',
-        artistName: item.attributes?.artistName || '',
-        releaseDate: item.attributes?.releaseDate || '',
-        artworkUrl: item.attributes?.artwork?.url
-          ? item.attributes.artwork.url.replace('{w}', '600').replace('{h}', '600')
-          : '',
-        trackCount: item.attributes?.trackCount || 0,
-        appleMusicUrl: item.attributes?.url || `https://music.apple.com/${storefront}/album/${item.id}`,
-        genre: item.attributes?.genreNames?.[0] || ''
-      }));
-    }
-
-    if (data.results?.songs?.data) {
-      results.songs = data.results.songs.data.map(item => ({
-        id: item.id,
-        type: 'song',
-        title: item.attributes?.name || '',
-        artistName: item.attributes?.artistName || '',
-        releaseDate: item.attributes?.releaseDate || '',
-        artworkUrl: item.attributes?.artwork?.url
-          ? item.attributes.artwork.url.replace('{w}', '600').replace('{h}', '600')
-          : '',
-        albumName: item.attributes?.albumName || '',
-        appleMusicUrl: item.attributes?.url || `https://music.apple.com/${storefront}/song/${item.id}`,
-        durationInMillis: item.attributes?.durationInMillis || 0
-      }));
-    }
-
-    if (data.results?.playlists?.data) {
-      results.playlists = data.results.playlists.data.map(item => ({
-        id: item.id,
-        type: 'playlist',
-        title: item.attributes?.name || '',
-        artistName: item.attributes?.curatorName || '',
-        releaseDate: item.attributes?.releaseDate || '',
-        artworkUrl: item.attributes?.artwork?.url
-          ? item.attributes.artwork.url.replace('{w}', '600').replace('{h}', '600')
-          : '',
-        trackCount: item.attributes?.trackCount || 0,
-        appleMusicUrl: item.attributes?.url || `https://music.apple.com/${storefront}/playlist/${item.id}`,
-        genre: item.attributes?.genreNames?.[0] || ''
-      }));
-    }
-
-    if (data.results?.artists?.data) {
-      results.artists = data.results.artists.data.map(item => ({
-        id: item.id,
-        type: 'artist',
-        title: item.attributes?.name || '',
-        artistName: item.attributes?.artistName || '',
-        artworkUrl: item.attributes?.artwork?.url
-          ? item.attributes.artwork.url.replace('{w}', '600').replace('{h}', '600')
-          : '',
-        appleMusicUrl: item.attributes?.url || `https://music.apple.com/${storefront}/artist/${item.id}`,
-        genre: item.attributes?.genreNames?.[0] || ''
-      }));
-    }
-
     return res.json({ results });
   } catch (err) {
-    return res.status(500).json({
-      error: {
-        code: 'CATALOG_PROXY_ERROR',
-        message: err.message
-      }
+    return sendCatalogError(res, err, 'Apple Music search failed.');
+  }
+});
+
+catalogRouter.get('/resolve', async (req, res) => {
+  const { url } = req.query;
+  if (!url || typeof url !== 'string' || !url.trim()) {
+    return res.status(400).json({
+      error: { code: 'INVALID_REQUEST', message: 'Query parameter "url" is required.' }
     });
+  }
+
+  try {
+    const resolved = await resolveCatalogUrl(url);
+    if (!resolved) {
+      return res.status(404).json({
+        error: { code: 'NOT_FOUND', message: 'Item not found in Apple Music catalog.' }
+      });
+    }
+    return res.json(resolved);
+  } catch (err) {
+    return sendCatalogError(res, err, 'Could not resolve Apple Music URL.');
+  }
+});
+
+catalogRouter.get('/albums/:id', async (req, res) => {
+  const storefront = typeof req.query.storefront === 'string' ? req.query.storefront : 'us';
+  try {
+    const item = await fetchAlbumDetails(storefront, req.params.id);
+    if (!item) {
+      return res.status(404).json({
+        error: { code: 'NOT_FOUND', message: 'Album not found in Apple Music catalog.' }
+      });
+    }
+    return res.json({ item });
+  } catch (err) {
+    return sendCatalogError(res, err, 'Could not load album tracks.');
+  }
+});
+
+catalogRouter.get('/playlists/:id', async (req, res) => {
+  const storefront = typeof req.query.storefront === 'string' ? req.query.storefront : 'us';
+  try {
+    const item = await fetchPlaylistDetails(storefront, req.params.id);
+    if (!item) {
+      return res.status(404).json({
+        error: { code: 'NOT_FOUND', message: 'Playlist not found in Apple Music catalog.' }
+      });
+    }
+    return res.json({ item });
+  } catch (err) {
+    return sendCatalogError(res, err, 'Could not load playlist tracks.');
+  }
+});
+
+catalogRouter.get('/artists/:id', async (req, res) => {
+  const storefront = typeof req.query.storefront === 'string' ? req.query.storefront : 'us';
+  try {
+    const details = await fetchArtistDetails(storefront, req.params.id);
+    if (!details) {
+      return res.status(404).json({
+        error: { code: 'NOT_FOUND', message: 'Artist not found in Apple Music catalog.' }
+      });
+    }
+    return res.json(details);
+  } catch (err) {
+    return sendCatalogError(res, err, 'Could not load artist discography.');
   }
 });
