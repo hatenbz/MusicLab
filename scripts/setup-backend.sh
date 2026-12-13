@@ -73,9 +73,33 @@ if [ -z "$AMDL_DIR" ]; then
     git clone "$AMDL_REPO" "$DEFAULT_AMDL_DIR"
     AMDL_DIR="$DEFAULT_AMDL_DIR"
     if ! has_amdl "$AMDL_DIR"; then
-      say ""
-      say "Note: the amdl binary was not found. Download the prebuilt release for your"
-      say "architecture from $AMDL_REPO/releases and place it at $AMDL_DIR/amdl."
+      say "Attempting to download prebuilt amdl binary..."
+      ARCH="$(uname -m)"
+      case "$ARCH" in
+        x86_64|amd64) ARCH_PATTERN="amd64|x86_64" ;;
+        aarch64|arm64) ARCH_PATTERN="arm64|aarch64" ;;
+        *) ARCH_PATTERN="$ARCH" ;;
+      esac
+      AMDL_URL=""
+      if command -v curl >/dev/null 2>&1; then
+        AMDL_URL="$(curl -fsSL "https://api.github.com/repos/zhaarey/apple-music-alac-atmos-downloader/releases/latest" \
+          | node -e "const fs=require('fs');const d=JSON.parse(fs.readFileSync(0,'utf8'));const re=new RegExp('linux.*($ARCH_PATTERN)|($ARCH_PATTERN).*linux','i');const a=(d.assets||[]).find(x=>re.test(x.name));console.log(a?a.browser_download_url:'');" 2>/dev/null || true)"
+      fi
+      if [ -n "$AMDL_URL" ]; then
+        if [[ "$AMDL_URL" == *.tar.gz ]]; then
+          curl -fsSL "$AMDL_URL" | tar -xz -C "$AMDL_DIR"
+        else
+          curl -fsSL "$AMDL_URL" -o "$AMDL_DIR/amdl"
+        fi
+        [ -f "$AMDL_DIR/amdl" ] && chmod +x "$AMDL_DIR/amdl"
+      fi
+      if ! has_amdl "$AMDL_DIR"; then
+        say ""
+        say "Note: the amdl binary was not found. Download the prebuilt release for your"
+        say "architecture from https://github.com/zhaarey/apple-music-alac-atmos-downloader/releases and place it at $AMDL_DIR/amdl."
+      else
+        say "Downloaded prebuilt amdl binary to $AMDL_DIR/amdl."
+      fi
     fi
   else
     while true; do
