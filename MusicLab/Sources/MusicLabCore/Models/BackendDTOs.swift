@@ -46,6 +46,8 @@ public struct BackendJobSummary: Codable, Identifiable, Sendable {
     public let stderrTail: String?
     public let addedTracksCount: Int?
     public let addedTracks: [BackendTrack]?
+    public let failedTracksCount: Int?
+    public let failedTracks: [BackendFailedTrack]?
     public let navidrome: BackendNavidromeStatus?
 }
 
@@ -59,6 +61,14 @@ public struct BackendTrack: Codable, Sendable {
     public let artist: String
     public let album: String
     public let path: String
+}
+
+public struct BackendFailedTrack: Codable, Sendable {
+    public let title: String
+    public let artist: String
+    public let album: String
+    public let url: String
+    public let reason: String?
 }
 
 public struct BackendJobDetail: Codable, Identifiable, Sendable {
@@ -84,6 +94,7 @@ public struct BackendJobDetail: Codable, Identifiable, Sendable {
     public let stdoutTail: String?
     public let stderrTail: String?
     public let addedTracks: [BackendTrack]
+    public let failedTracks: [BackendFailedTrack]?
     public let navidrome: BackendNavidromeStatus?
 }
 

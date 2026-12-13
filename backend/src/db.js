@@ -56,6 +56,18 @@ db.exec(`
     path     TEXT NOT NULL,
     FOREIGN KEY(job_id) REFERENCES jobs(id) ON DELETE CASCADE
   );
+
+  CREATE TABLE IF NOT EXISTS job_failed_tracks (
+    id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    job_id   TEXT NOT NULL,
+    title    TEXT NOT NULL,
+    artist   TEXT NOT NULL,
+    album    TEXT NOT NULL,
+    url      TEXT NOT NULL,
+    reason   TEXT,
+    FOREIGN KEY(job_id) REFERENCES jobs(id) ON DELETE CASCADE
+  );
+  CREATE INDEX IF NOT EXISTS idx_job_failed_tracks_job ON job_failed_tracks(job_id);
 `);
 
 // ── Migrations ───────────────────────────────────────────────────────────────
@@ -146,102 +158,6 @@ function tableExists(tableName) {
     `SELECT name FROM sqlite_master WHERE type='table' AND name=?`
   ).get(tableName);
   return !!row;
-}
-
-if (!tableExists('monitor_settings')) {
-  db.exec(`
-    CREATE TABLE monitor_settings (
-      id                      INTEGER PRIMARY KEY DEFAULT 1,
-      top10_enabled           INTEGER NOT NULL DEFAULT 0,
-      manual_enabled          INTEGER NOT NULL DEFAULT 0,
-      check_interval_minutes  INTEGER NOT NULL DEFAULT 360,
-      last_check_at           TEXT,
-      next_check_at           TEXT,
-      storefront              TEXT NOT NULL DEFAULT 'us',
-      created_at              TEXT NOT NULL,
-      updated_at              TEXT NOT NULL
-    )
-  `);
-  db.prepare(`
-    INSERT INTO monitor_settings (top10_enabled, manual_enabled, check_interval_minutes, created_at, updated_at)
-    VALUES (0, 0, 360, ?, ?)
-  `).run(new Date().toISOString(), new Date().toISOString());
-}
-
-if (!tableExists('monitor_artists')) {
-  db.exec(`
-    CREATE TABLE monitor_artists (
-      id                        TEXT PRIMARY KEY,
-      name                      TEXT NOT NULL,
-      source                    TEXT NOT NULL CHECK(source IN ('auto','manual')),
-      rank                      INTEGER,
-      scrobble_count            INTEGER DEFAULT 0,
-      apple_music_id            TEXT,
-      apple_music_name          TEXT,
-      apple_music_confidence    REAL DEFAULT 0,
-      apple_music_resolved_at   TEXT,
-      enabled                   INTEGER NOT NULL DEFAULT 1,
-      added_at                  TEXT NOT NULL,
-      updated_at                TEXT NOT NULL
-    )
-  `);
-}
-
-if (!tableExists('monitor_catalog_snapshots')) {
-  db.exec(`
-    CREATE TABLE monitor_catalog_snapshots (
-      id              TEXT PRIMARY KEY,
-      artist_id       TEXT NOT NULL,
-      check_id        TEXT,
-      snapshot_json   TEXT NOT NULL,
-      album_count     INTEGER DEFAULT 0,
-      track_count_total INTEGER DEFAULT 0,
-      captured_at     TEXT NOT NULL,
-      FOREIGN KEY(artist_id) REFERENCES monitor_artists(id)
-    )
-  `);
-}
-
-if (!tableExists('monitor_detected_releases')) {
-  db.exec(`
-    CREATE TABLE monitor_detected_releases (
-      id                TEXT PRIMARY KEY,
-      artist_id         TEXT NOT NULL,
-      artist_name       TEXT NOT NULL,
-      check_id          TEXT,
-      change_type       TEXT NOT NULL,
-      album_id          TEXT NOT NULL,
-      album_name        TEXT NOT NULL,
-      album_artwork_url TEXT,
-      album_release_date TEXT,
-      album_track_count INTEGER,
-      change_detail     TEXT,
-      change_hash       TEXT,
-      apple_music_url   TEXT,
-      detected_at       TEXT NOT NULL,
-      seen              INTEGER NOT NULL DEFAULT 0,
-      dismissed         INTEGER NOT NULL DEFAULT 0,
-      FOREIGN KEY(artist_id) REFERENCES monitor_artists(id)
-    )
-  `);
-  db.exec(`
-    CREATE UNIQUE INDEX IF NOT EXISTS idx_monitor_detected_unique
-    ON monitor_detected_releases(artist_id, album_id, change_type, change_hash)
-  `);
-}
-
-if (!tableExists('monitor_check_log')) {
-  db.exec(`
-    CREATE TABLE monitor_check_log (
-      id                TEXT PRIMARY KEY,
-      started_at        TEXT NOT NULL,
-      finished_at       TEXT,
-      status            TEXT NOT NULL DEFAULT 'running',
-      artists_checked   INTEGER DEFAULT 0,
-      releases_detected INTEGER DEFAULT 0,
-      error_message     TEXT
-    )
-  `);
 }
 
 // ── Prepared statements ──────────────────────────────────────────────────────
@@ -339,6 +255,19 @@ const stmts = {
 
   getTracksForJob: db.prepare(`
     SELECT title, artist, album, path FROM job_tracks WHERE job_id = ?
+  `),
+
+  deleteFailedTracksForJob: db.prepare(`
+    DELETE FROM job_failed_tracks WHERE job_id = ?
+  `),
+
+  insertFailedTrack: db.prepare(`
+    INSERT INTO job_failed_tracks (job_id, title, artist, album, url, reason)
+    VALUES (?, ?, ?, ?, ?, ?)
+  `),
+
+  getFailedTracksForJob: db.prepare(`
+    SELECT title, artist, album, url, reason FROM job_failed_tracks WHERE job_id = ? ORDER BY id ASC
   `),
 
   getActiveJobs: db.prepare(`
@@ -467,6 +396,28 @@ export function insertTracks(jobId, tracks) {
   try {
     for (const t of tracks) {
       stmts.insertTrack.run(jobId, t.title, t.artist, t.album, t.path);
+    }
+    db.exec('COMMIT;');
+  } catch (err) {
+    db.exec('ROLLBACK;');
+    throw err;
+  }
+}
+
+/** Replace failed tracks recorded for a job. */
+export function insertFailedTracks(jobId, tracks) {
+  db.exec('BEGIN TRANSACTION;');
+  try {
+    stmts.deleteFailedTracksForJob.run(jobId);
+    for (const t of tracks) {
+      stmts.insertFailedTrack.run(
+        jobId,
+        t.title || 'Unknown Title',
+        t.artist || 'Unknown Artist',
+        t.album || 'Unknown Album',
+        t.url || '',
+        t.reason ?? null
+      );
     }
     db.exec('COMMIT;');
   } catch (err) {
@@ -664,205 +615,12 @@ export function deleteOtherSessionsForUser(userId, keepTokenHash) {
   return Number(result.changes ?? 0);
 }
 
-// ── Monitor DB API ────────────────────────────────────────────────────────────
-
-export function getMonitorSettings() {
-  return db.prepare('SELECT * FROM monitor_settings WHERE id = 1').get();
-}
-
-export function updateMonitorSettings(fields) {
-  const existing = getMonitorSettings();
-  const now = new Date().toISOString();
-  db.prepare(`
-    UPDATE monitor_settings SET
-      top10_enabled          = ?,
-      manual_enabled         = ?,
-      check_interval_minutes = ?,
-      last_check_at          = ?,
-      next_check_at          = ?,
-      storefront             = ?,
-      updated_at             = ?
-    WHERE id = 1
-  `).run(
-    fields.top10_enabled          ?? existing.top10_enabled,
-    fields.manual_enabled         ?? existing.manual_enabled,
-    fields.check_interval_minutes ?? existing.check_interval_minutes,
-    fields.last_check_at          ?? existing.last_check_at,
-    fields.next_check_at          ?? existing.next_check_at,
-    fields.storefront             ?? existing.storefront,
-    now
-  );
-  return getMonitorSettings();
-}
-
-export function listMonitorArtists() {
-  return db.prepare('SELECT * FROM monitor_artists ORDER BY rank ASC, added_at ASC').all();
-}
-
-export function getMonitorArtist(id) {
-  return db.prepare('SELECT * FROM monitor_artists WHERE id = ?').get(id) ?? null;
-}
-
-export function getMonitorArtistByName(name) {
-  return db.prepare('SELECT * FROM monitor_artists WHERE lower(name) = lower(?)').get(name) ?? null;
-}
-
-export function upsertMonitorArtist(artist) {
-  const now = new Date().toISOString();
-  db.prepare(`
-    INSERT INTO monitor_artists
-      (id, name, source, rank, scrobble_count, apple_music_id, apple_music_name,
-       apple_music_confidence, apple_music_resolved_at, enabled, added_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT(id) DO UPDATE SET
-      name                    = excluded.name,
-      source                  = excluded.source,
-      rank                    = excluded.rank,
-      scrobble_count          = excluded.scrobble_count,
-      apple_music_id          = COALESCE(excluded.apple_music_id, apple_music_id),
-      apple_music_name        = COALESCE(excluded.apple_music_name, apple_music_name),
-      apple_music_confidence  = COALESCE(excluded.apple_music_confidence, apple_music_confidence),
-      apple_music_resolved_at = COALESCE(excluded.apple_music_resolved_at, apple_music_resolved_at),
-      enabled                 = excluded.enabled,
-      updated_at              = excluded.updated_at
-  `).run(
-    artist.id,
-    artist.name,
-    artist.source,
-    artist.rank ?? null,
-    artist.scrobble_count ?? 0,
-    artist.apple_music_id ?? null,
-    artist.apple_music_name ?? null,
-    artist.apple_music_confidence ?? 0,
-    artist.apple_music_resolved_at ?? null,
-    artist.enabled ?? 1,
-    artist.added_at ?? now,
-    now
-  );
-}
-
-export function updateMonitorArtistAppleId(id, appleMusicId, appleMusicName, confidence) {
-  db.prepare(`
-    UPDATE monitor_artists SET
-      apple_music_id = ?, apple_music_name = ?,
-      apple_music_confidence = ?, apple_music_resolved_at = ?, updated_at = ?
-    WHERE id = ?
-  `).run(appleMusicId, appleMusicName, confidence, new Date().toISOString(), new Date().toISOString(), id);
-}
-
-export function deleteMonitorArtist(id) {
-  db.prepare('DELETE FROM monitor_artists WHERE id = ?').run(id);
-}
-
-export function removeAutoMonitorArtists() {
-  db.prepare("DELETE FROM monitor_artists WHERE source = 'auto'").run();
-}
-
-export function getLatestSnapshot(artistId) {
-  return db.prepare(
-    'SELECT * FROM monitor_catalog_snapshots WHERE artist_id = ? ORDER BY captured_at DESC LIMIT 1'
-  ).get(artistId) ?? null;
-}
-
-export function insertSnapshot(snapshot) {
-  db.prepare(`
-    INSERT INTO monitor_catalog_snapshots (id, artist_id, check_id, snapshot_json, album_count, track_count_total, captured_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
-  `).run(
-    snapshot.id,
-    snapshot.artist_id,
-    snapshot.check_id ?? null,
-    snapshot.snapshot_json,
-    snapshot.album_count ?? 0,
-    snapshot.track_count_total ?? 0,
-    snapshot.captured_at
-  );
-}
-
-export function listDetectedReleases({ unseenOnly = false, dismissed = false, limit = 100 } = {}) {
-  let where = dismissed ? '' : 'WHERE dismissed = 0';
-  if (unseenOnly && !dismissed) where += ' AND seen = 0';
-  else if (unseenOnly) where = 'WHERE seen = 0 AND dismissed = 0';
-  return db.prepare(
-    `SELECT * FROM monitor_detected_releases ${where} ORDER BY detected_at DESC LIMIT ?`
-  ).all(limit);
-}
-
-export function insertDetectedRelease(release) {
-  try {
-    db.prepare(`
-      INSERT INTO monitor_detected_releases
-        (id, artist_id, artist_name, check_id, change_type, album_id, album_name,
-         album_artwork_url, album_release_date, album_track_count,
-         change_detail, change_hash, apple_music_url, detected_at, seen, dismissed)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)
-    `).run(
-      release.id,
-      release.artist_id,
-      release.artist_name,
-      release.check_id ?? null,
-      release.change_type,
-      release.album_id,
-      release.album_name,
-      release.album_artwork_url ?? null,
-      release.album_release_date ?? null,
-      release.album_track_count ?? null,
-      release.change_detail ?? null,
-      release.change_hash ?? null,
-      release.apple_music_url ?? null,
-      release.detected_at
-    );
-    return true;
-  } catch (err) {
-    // Unique constraint violation = duplicate, silently skip
-    if (err.message?.includes('UNIQUE')) return false;
-    throw err;
-  }
-}
-
-export function markReleaseSeen(id, seen = true) {
-  db.prepare('UPDATE monitor_detected_releases SET seen = ? WHERE id = ?').run(seen ? 1 : 0, id);
-}
-
-export function markReleaseDismissed(id, dismissed = true) {
-  db.prepare('UPDATE monitor_detected_releases SET dismissed = ? WHERE id = ?').run(dismissed ? 1 : 0, id);
-}
-
-export function insertCheckLog(log) {
-  db.prepare(`
-    INSERT INTO monitor_check_log (id, started_at, status)
-    VALUES (?, ?, 'running')
-  `).run(log.id, log.started_at);
-}
-
-export function updateCheckLog(id, fields) {
-  db.prepare(`
-    UPDATE monitor_check_log SET
-      finished_at = ?, status = ?, artists_checked = ?, releases_detected = ?, error_message = ?
-    WHERE id = ?
-  `).run(
-    fields.finished_at ?? null,
-    fields.status ?? 'completed',
-    fields.artists_checked ?? 0,
-    fields.releases_detected ?? 0,
-    fields.error_message ?? null,
-    id
-  );
-}
-
-export function getCheckLog(id) {
-  return db.prepare('SELECT * FROM monitor_check_log WHERE id = ?').get(id) ?? null;
-}
-
-export function getLatestCheckLog() {
-  return db.prepare('SELECT * FROM monitor_check_log ORDER BY started_at DESC LIMIT 1').get() ?? null;
-}
-
 // ── Hydration helpers ────────────────────────────────────────────────────────
 
 /** Convert snake_case DB row → camelCase API shape (full detail). */
 function hydrateJob(row) {
   const tracks = stmts.getTracksForJob.all(row.id);
+  const failedTracks = stmts.getFailedTracksForJob.all(row.id);
   return {
     id:           row.id,
     type:         row.type,
@@ -889,6 +647,7 @@ function hydrateJob(row) {
     startedAt:    row.started_at,
     finishedAt:   row.finished_at,
     addedTracks:  tracks,
+    failedTracks,
     navidrome: {
       verified:  !!row.navidrome_verified,
       checkedAt: row.navidrome_checked_at,
@@ -900,6 +659,7 @@ function hydrateJob(row) {
 /** Convert snake_case DB row → camelCase API shape (list summary). */
 function hydrateJobSummary(row) {
   const tracks = stmts.getTracksForJob.all(row.id);
+  const failedTracks = stmts.getFailedTracksForJob.all(row.id);
   return {
     id:               row.id,
     type:             row.type,
@@ -927,6 +687,8 @@ function hydrateJobSummary(row) {
     finishedAt:       row.finished_at,
     addedTracksCount: row.added_tracks_count ?? tracks.length,
     addedTracks:      tracks,
+    failedTracksCount: failedTracks.length,
+    failedTracks,
     navidrome: {
       verified:  !!row.navidrome_verified,
       checkedAt: row.navidrome_checked_at,

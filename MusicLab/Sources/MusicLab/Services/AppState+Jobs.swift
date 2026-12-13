@@ -717,6 +717,7 @@ extension AppState {
                     stdoutTail: s.stdoutTail,
                     stderrTail: s.stderrTail,
                     addedTracks: s.addedTracks?.map { JobAddedTrack(title: $0.title, artist: $0.artist, album: $0.album, path: $0.path) } ?? [],
+                    failedTracks: s.failedTracks?.map { JobFailedTrack(title: $0.title, artist: $0.artist, album: $0.album, url: $0.url, reason: $0.reason) } ?? [],
                     navidrome: s.navidrome.map { JobNavidromeStatus(verified: $0.verified, matches: $0.matches) }
                 )
             }

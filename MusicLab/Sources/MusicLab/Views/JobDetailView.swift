@@ -123,6 +123,9 @@ public struct JobDetailView: View {
                                 LabeledContent("Progress", value: hint)
                             }
                             LabeledContent("Added Tracks", value: "\(job.addedTracks.count)")
+                            if !job.failedTracks.isEmpty {
+                                LabeledContent("Failed Tracks", value: "\(job.failedTracks.count)")
+                            }
                             if let exitCode = job.exitCode {
                                 LabeledContent("Exit Code", value: "\(exitCode)")
                             }
@@ -138,6 +141,47 @@ public struct JobDetailView: View {
                     .padding(.horizontal)
                 }
                 
+                // Failed Tracks
+                if !job.failedTracks.isEmpty {
+                    VStack(alignment: .leading, spacing: Spacing.sm) {
+                        Text("Failed Tracks (\(job.failedTracks.count))")
+                            .font(.headline)
+                            .foregroundStyle(Theme.error)
+                            .padding(.horizontal)
+
+                        VStack(spacing: 0) {
+                            ForEach(Array(job.failedTracks.enumerated()), id: \.offset) { index, track in
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(track.title)
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(Theme.textPrimary)
+
+                                    Text("\(track.artist) • \(track.album)")
+                                        .font(.caption)
+                                        .foregroundStyle(Theme.textSecondary)
+                                        .lineLimit(1)
+
+                                    if let reason = track.reason, !reason.isEmpty {
+                                        Text(reason)
+                                            .font(.caption2)
+                                            .foregroundStyle(Theme.error)
+                                            .lineLimit(2)
+                                    }
+                                }
+                                .padding(.horizontal)
+                                .padding(.vertical, Spacing.sm)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+
+                                if index < job.failedTracks.count - 1 {
+                                    Divider()
+                                }
+                            }
+                        }
+                        .cardSurface(cornerRadius: CornerRadius.md)
+                        .padding(.horizontal)
+                    }
+                }
+
                 // Output Files (AddedTrack[])
                 if !job.addedTracks.isEmpty {
                     VStack(alignment: .leading, spacing: Spacing.sm) {

@@ -102,6 +102,23 @@ public struct JobAddedTrack: Codable, Hashable, Sendable {
     }
 }
 
+public struct JobFailedTrack: Codable, Hashable, Sendable, Identifiable {
+    public var id: String { "\(url)|\(title)|\(artist)" }
+    public let title: String
+    public let artist: String
+    public let album: String
+    public let url: String
+    public let reason: String?
+
+    public init(title: String, artist: String, album: String, url: String = "", reason: String? = nil) {
+        self.title = title
+        self.artist = artist
+        self.album = album
+        self.url = url
+        self.reason = reason
+    }
+}
+
 public struct JobNavidromeStatus: Codable, Hashable, Sendable {
     public let verified: Bool
     public let checkedAt: Date?
@@ -149,6 +166,7 @@ public struct Job: Identifiable, Codable, Hashable, Sendable {
     public var stdoutTail: String?
     public var stderrTail: String?
     public var addedTracks: [JobAddedTrack]
+    public var failedTracks: [JobFailedTrack]
     public var navidrome: JobNavidromeStatus?
     public var error: JobErrorDetail?
     
@@ -175,6 +193,7 @@ public struct Job: Identifiable, Codable, Hashable, Sendable {
         stdoutTail: String? = nil,
         stderrTail: String? = nil,
         addedTracks: [JobAddedTrack] = [],
+        failedTracks: [JobFailedTrack] = [],
         navidrome: JobNavidromeStatus? = nil,
         error: JobErrorDetail? = nil
     ) {
@@ -200,6 +219,7 @@ public struct Job: Identifiable, Codable, Hashable, Sendable {
         self.stdoutTail = stdoutTail
         self.stderrTail = stderrTail
         self.addedTracks = addedTracks
+        self.failedTracks = failedTracks
         self.navidrome = navidrome
         self.error = error
     }

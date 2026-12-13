@@ -1729,6 +1729,7 @@ function renderJobModal(job) {
     ['Started', job.startedAt ? new Date(job.startedAt).toLocaleString() : '—'],
     ['Finished', job.finishedAt ? new Date(job.finishedAt).toLocaleString() : '—'],
     ['Tracks added', String(counts)],
+    ['Tracks failed', String(job.failedTracks?.length ?? job.failedTracksCount ?? 0)],
     ['Navidrome', job.navidrome?.verified ? 'Verified' : (job.navidrome?.checkedAt ? 'Not verified' : 'Pending')],
     ['Exit code', job.exitCode == null ? '—' : String(job.exitCode)]
   ];
@@ -1740,6 +1741,21 @@ function renderJobModal(job) {
     ));
   }
   body.append(details);
+
+  if (job.failedTracks?.length) {
+    body.append(el('div', { class: 'inset-section-title', text: `Failed Tracks (${job.failedTracks.length})` }));
+    const failCard = el('div', { class: 'inset-card' });
+    for (const track of job.failedTracks) {
+      failCard.append(el('div', { class: 'track-list-row' },
+        el('span', { class: 'track-num', style: 'color:var(--red, #ff453a);', text: '✕' }),
+        el('div', { class: 'media-row-info' },
+          el('div', { class: 'media-title', text: track.title || 'Untitled' }),
+          el('div', { class: 'media-sub', text: [track.artist, track.album, track.reason].filter(Boolean).join(' · ') })
+        )
+      ));
+    }
+    body.append(failCard);
+  }
 
   if (job.addedTracks?.length) {
     body.append(el('div', { class: 'inset-section-title', text: `Added Tracks (${job.addedTracks.length})` }));

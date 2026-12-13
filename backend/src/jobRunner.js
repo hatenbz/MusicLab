@@ -6,7 +6,7 @@ import { spawn } from 'child_process';
 import { existsSync, writeFileSync, mkdirSync } from 'fs';
 import { dirname, join } from 'path';
 import { config } from './config.js';
-import { getJob, updateJob, insertTracks, getActiveJobs } from './db.js';
+import { getJob, updateJob, insertTracks, insertFailedTracks, getActiveJobs } from './db.js';
 import { buildDestinationCwd } from './amdlConfig.js';
 import { parseAppleMusicUrl } from './urlParser.js';
 import { fetchPlaylistTracks, songUrl } from './appleMusic.js';
@@ -78,8 +78,90 @@ export async function resolvePlaylistSongs(job, options = {}) {
 
   return {
     name,
-    songUrls: tracks.map((t) => songUrl(parsed.storefront, t.id))
+    songUrls: tracks.map((t) => songUrl(parsed.storefront, t.id)),
+    tracks: tracks.map((t) => ({
+      id: t.id,
+      title: t.name || 'Unknown Title',
+      artist: t.artistName || 'Unknown Artist',
+      album: t.albumName || 'Unknown Album',
+      url: songUrl(parsed.storefront, t.id)
+    }))
   };
+}
+
+function normalizeTrackPart(value) {
+  return String(value || '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function extractQueueReasons(stdoutBuffer = '') {
+  const reasons = new Map();
+  let currentQueueIdx = null;
+  for (const rawLine of String(stdoutBuffer).split(/[\r\n]+/)) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    const queueMatch = line.match(/Queue\s+(\d+)\s+of\s+\d+/i);
+    if (queueMatch) {
+      currentQueueIdx = parseInt(queueMatch[1], 10) - 1;
+      continue;
+    }
+    if (currentQueueIdx != null && !reasons.has(currentQueueIdx)) {
+      if (/\b(error|failed|fail|unavailable|skip(?:ped)?|unable|cannot)\b/i.test(line)) {
+        reasons.set(currentQueueIdx, line.slice(0, 200));
+      }
+    }
+  }
+  return reasons;
+}
+
+/**
+ * Compare expected playlist tracks against tracks emitted by `amdl --json`
+ * and return the tracks that were not added. Exported for unit testing.
+ */
+export function findFailedPlaylistTracks(expectedTracks, addedTracks, stdoutBuffer = '') {
+  if (!Array.isArray(expectedTracks) || expectedTracks.length === 0) return [];
+
+  const exactCounts = new Map();
+  const titleCounts = new Map();
+  for (const added of addedTracks || []) {
+    const tKey = normalizeTrackPart(added.title);
+    const taKey = `${tKey}::${normalizeTrackPart(added.artist)}`;
+    exactCounts.set(taKey, (exactCounts.get(taKey) ?? 0) + 1);
+    titleCounts.set(tKey, (titleCounts.get(tKey) ?? 0) + 1);
+  }
+
+  const queueReasons = extractQueueReasons(stdoutBuffer);
+  const failed = [];
+
+  expectedTracks.forEach((track, idx) => {
+    const tKey = normalizeTrackPart(track.title);
+    const taKey = `${tKey}::${normalizeTrackPart(track.artist)}`;
+
+    const exactRemaining = exactCounts.get(taKey) ?? 0;
+    if (exactRemaining > 0) {
+      exactCounts.set(taKey, exactRemaining - 1);
+      titleCounts.set(tKey, Math.max(0, (titleCounts.get(tKey) ?? 1) - 1));
+      return;
+    }
+
+    const titleRemaining = titleCounts.get(tKey) ?? 0;
+    if (titleRemaining > 0) {
+      titleCounts.set(tKey, titleRemaining - 1);
+      return;
+    }
+
+    failed.push({
+      title: track.title || 'Unknown Title',
+      artist: track.artist || 'Unknown Artist',
+      album: track.album || 'Unknown Album',
+      url: track.url || '',
+      reason: queueReasons.get(idx) ?? null
+    });
+  });
+
+  return failed;
 }
 
 // Map of jobId -> childProcess
@@ -154,6 +236,7 @@ async function runJob(jobId, amdlBin, amdlCwd) {
   if (!job || job.state === 'cancelled') return;
 
   const startedAt = new Date().toISOString();
+  insertFailedTracks(jobId, []);
   updateJob(jobId, {
     state: 'resolving',
     stage: 'resolving',
@@ -203,6 +286,7 @@ async function runJob(jobId, amdlBin, amdlCwd) {
   const amdlArgs = ['--json'];
   let playlistName = null;
   let expectedTotal = null;
+  let expectedTracks = [];
   if (job.type === 'artist') {
     // amdl prompts on stdin to pick albums for artist URLs. Non-interactive
     // jobs must opt into every album explicitly or they hang forever.
@@ -220,6 +304,7 @@ async function runJob(jobId, amdlBin, amdlCwd) {
         amdlArgs.push(...resolved.songUrls);
         playlistName = resolved.name;
         expectedTotal = resolved.songUrls.length;
+        expectedTracks = resolved.tracks || [];
         updateJob(jobId, {
           progress_hint: `Downloading ${resolved.songUrls.length} playlist track(s) individually`,
           progress_total: expectedTotal,
@@ -325,28 +410,9 @@ async function runJob(jobId, amdlBin, amdlCwd) {
       const stdoutTail = stdoutLines.slice(-50).join('\n');
       const stderrTail = stderrLines.slice(-50).join('\n');
 
-      if (code !== 0) {
-        const current = getJob(jobId);
-        if (current?.state === 'cancelled') {
-          return resolve();
-        }
-
-        updateJob(jobId, {
-          state: 'failed',
-          stage: 'failed',
-          progress_hint: `amdl process failed with exit code ${code}`,
-          exit_code: code,
-          stdout_tail: stdoutTail,
-          stderr_tail: stderrTail,
-          finished_at: finishedAt
-        });
-        return resolve();
-      }
-
-      // amdl exit 0: parse AddedTrack[] from stdout
+      // Parse AddedTrack[] from stdout (even on partial failure if --json emitted)
       let addedTracks = [];
       try {
-        // Last non-empty line or find JSON array in stdout
         for (let i = stdoutLines.length - 1; i >= 0; i--) {
           const line = stdoutLines[i].trim();
           if (line.startsWith('[') && line.endsWith(']')) {
@@ -362,6 +428,13 @@ async function runJob(jobId, amdlBin, amdlCwd) {
         }
       } catch (err) {
         console.warn(`[jobRunner] Could not parse json from stdout: ${err.message}`);
+      }
+
+      const failedTracks = expectedTracks.length > 0
+        ? findFailedPlaylistTracks(expectedTracks, addedTracks, stdoutBuffer)
+        : [];
+      if (failedTracks.length > 0) {
+        insertFailedTracks(jobId, failedTracks);
       }
 
       if (addedTracks.length > 0) {
@@ -391,18 +464,57 @@ async function runJob(jobId, amdlBin, amdlCwd) {
         }
       }
 
+      if (code !== 0) {
+        const current = getJob(jobId);
+        if (current?.state === 'cancelled') {
+          return resolve();
+        }
+
+        const failSummary = failedTracks.length > 0
+          ? `amdl exited with code ${code} (${failedTracks.length} track(s) failed)`
+          : `amdl process failed with exit code ${code}`;
+
+        updateJob(jobId, {
+          state: 'failed',
+          stage: 'failed',
+          progress_hint: failSummary,
+          exit_code: code,
+          stdout_tail: stdoutTail,
+          stderr_tail: stderrTail,
+          finished_at: finishedAt
+        });
+        return resolve();
+      }
+
+      if (expectedTracks.length > 0 && addedTracks.length === 0 && failedTracks.length > 0) {
+        updateJob(jobId, {
+          state: 'failed',
+          stage: 'failed',
+          progress_hint: `All ${failedTracks.length} playlist track(s) failed`,
+          exit_code: 0,
+          stdout_tail: stdoutTail,
+          stderr_tail: stderrTail,
+          finished_at: finishedAt
+        });
+        return resolve();
+      }
+
+      const completionHint = failedTracks.length > 0
+        ? `${addedTracks.length} track(s) downloaded (${failedTracks.length} failed)`
+        : `${addedTracks.length} track(s) downloaded`;
+
       updateJob(jobId, {
         state: 'completed',
         stage: 'done',
-        progress_hint: `${addedTracks.length} track(s) downloaded`,
+        progress_hint: completionHint,
         progress_percent: 100,
         progress_completed: addedTracks.length || null,
-        progress_total: addedTracks.length || null,
+        progress_total: expectedTotal || addedTracks.length || null,
         eta_seconds: 0,
         exit_code: 0,
         stdout_tail: stdoutTail,
         stderr_tail: stderrTail,
-        finished_at: new Date().toISOString()
+        finished_at: finishedAt
       });
 
       resolve();
