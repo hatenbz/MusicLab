@@ -123,7 +123,12 @@ set_env AMDL_CWD "$AMDL_DIR"
 set_env AMDL_BIN "$AMDL_BIN"
 say "Using amdl: $AMDL_DIR (bin: $AMDL_BIN)"
 
-if [ -f "$AMDL_DIR/config.yaml" ] && ask_yes "Configure Apple Music media-user-token in $AMDL_DIR/config.yaml now?"; then
+if [ ! -f "$AMDL_DIR/config.yaml" ] && [ -f "$AMDL_DIR/config.yaml.example" ]; then
+  cp "$AMDL_DIR/config.yaml.example" "$AMDL_DIR/config.yaml"
+  say "Created $AMDL_DIR/config.yaml from config.yaml.example."
+fi
+
+if [ -f "$AMDL_DIR/config.yaml" ] && ask_yes "Authenticate amdl with Apple Music (media-user-token) now?"; then
   printf 'Paste your Apple Music media-user-token: '
   read -r AM_TOKEN || true
   if [ -n "$AM_TOKEN" ]; then
