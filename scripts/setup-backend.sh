@@ -133,6 +133,14 @@ if [ -f "$AMDL_DIR/config.yaml" ] && ask_yes "Configure Apple Music media-user-t
       printf '\nmedia-user-token: "%s"\n' "$AM_TOKEN" >> "$AMDL_DIR/config.yaml"
     fi
     say "Updated media-user-token in $AMDL_DIR/config.yaml."
+    if has_amdl "$AMDL_DIR"; then
+      say "Testing amdl..."
+      if (cd "$AMDL_DIR" && "$AMDL_BIN" --help >/dev/null 2>&1); then
+        say "amdl binary ran successfully with your config."
+      else
+        say "Warning: amdl exited non-zero during check; verify $AMDL_DIR/config.yaml and wrapper-lite if needed."
+      fi
+    fi
   else
     say "Skipped (empty token)."
   fi
@@ -153,6 +161,39 @@ if [ ! -f "$TOKEN_FILE" ]; then
   npm run generate-token
 else
   say "Existing bearer token preserved ($TOKEN_FILE)."
+fi
+
+say ""
+say "User accounts are stored locally in backend/data/jobs.db with scrypt-hashed (encrypted) passwords."
+printf 'Create any MusicLab user accounts now? [y/N] '
+read -r CREATE_USERS || true
+if [[ "${CREATE_USERS:-}" =~ ^[Yy] ]]; then
+  while true; do
+    printf 'Username (leave blank when done): '
+    read -r NEW_USER || true
+    [ -z "$NEW_USER" ] && break
+    printf 'Password for %s: ' "$NEW_USER"
+    read -rs NEW_PASS || true
+    printf '\n'
+    if [ -z "$NEW_PASS" ]; then
+      say "Password cannot be empty; skipping $NEW_USER."
+      continue
+    fi
+    printf 'Make %s an admin? [y/N] ' "$NEW_USER"
+    read -r IS_ADMIN || true
+    ROLE="user"
+    [[ "${IS_ADMIN:-}" =~ ^[Yy] ]] && ROLE="admin"
+    node --input-type=module -e "
+      import { randomUUID } from 'crypto';
+      import { hashPassword } from './src/passwords.js';
+      import { upsertUser } from './src/db.js';
+      const username = process.argv[1];
+      const password = process.argv[2];
+      const role = process.argv[3];
+      upsertUser({ id: randomUUID(), username, displayName: username, passwordHash: hashPassword(password), role });
+    " "$NEW_USER" "$NEW_PASS" "$ROLE"
+    say "Created user '$NEW_USER' ($ROLE)."
+  done
 fi
 
 PORT="$(get_env PORT)"
