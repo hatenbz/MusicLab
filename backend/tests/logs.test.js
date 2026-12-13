@@ -28,7 +28,6 @@ writeFileSync(wrapperLog, 'wrapper-lite listening on 127.0.0.1:12340');
 const { createApp } = await import('../src/server.js');
 const { config } = await import('../src/config.js');
 const { redact } = await import('../src/logs.js');
-const { enqueueJob } = await import('../src/jobRunner.js');
 
 const app = createApp();
 const token = readFileSync(config.tokenFile, 'utf8').trim();
@@ -120,7 +119,6 @@ test('GET /logs?jobId= returns that job\'s captured amdl output', async () => {
       body: JSON.stringify({ url, name: 'Logs Test' })
     });
     const created = await postRes.json();
-    enqueueJob(created.id, './tests/fake-amdl.js', process.cwd());
 
     let job;
     for (let i = 0; i < 20; i++) {

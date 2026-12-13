@@ -178,7 +178,9 @@ function getAccountKey(jobId) {
 
 export function enqueueJob(jobId, amdlBin = config.amdl.bin, amdlCwd = config.amdl.cwd) {
   jobQueue.push({ jobId, amdlBin, amdlCwd });
-  processNextJob();
+  // Defer so a POST /jobs response can report the job as "queued" before the
+  // runner flips it to "resolving".
+  setImmediate(processNextJob);
 }
 
 export function cancelJob(jobId) {

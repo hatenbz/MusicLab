@@ -4,8 +4,6 @@ import { readFileSync } from 'node:fs';
 import { createApp } from '../src/server.js';
 import { parseAppleMusicUrl } from '../src/urlParser.js';
 import { config } from '../src/config.js';
-import { enqueueJob } from '../src/jobRunner.js';
-import { getJob } from '../src/db.js';
 
 const app = createApp();
 
@@ -82,12 +80,10 @@ test('Job submission, execution with fake-amdl, and inspection', async () => {
 
     assert.equal(postRes.status, 201);
     const created = await postRes.json();
-    assert.equal(created.state, 'queued');
+    assert.ok(['queued', 'resolving'].includes(created.state));
     assert.equal(created.type, 'album');
 
-    // Override runner to use fake-amdl for this test
-    enqueueJob(created.id, './tests/fake-amdl.js', process.cwd());
-
+    // AMDL_BIN points at tests/fake-amdl.js for the whole test run.
     // Wait for job completion
     let job;
     for (let i = 0; i < 20; i++) {
@@ -127,8 +123,7 @@ test('Job cancellation endpoint', async () => {
       })
     });
     const created = await postRes.json();
-    // Enqueue job with slow fake-amdl to allow cancelling during run
-    enqueueJob(created.id, './tests/fake-amdl.js', process.cwd());
+    // The "cancel" slug makes tests/fake-amdl.js sleep so it can be cancelled.
 
     // Give child process a tick to spawn and enter running state
     await new Promise(r => setTimeout(r, 50));

@@ -16,6 +16,7 @@ Builds/*.ipa
 
 # Backend data & secrets
 backend/node_modules/
+backend/logs/
 backend/data/*.db
 backend/data/*.secret
 backend/data/*.db-journal

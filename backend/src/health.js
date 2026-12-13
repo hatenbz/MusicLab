@@ -3,8 +3,10 @@
  */
 
 import { Router } from 'express';
-import { existsSync } from 'fs';
+import { existsSync, readFileSync } from 'fs';
 import { config } from './config.js';
+
+const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
 export const healthRouter = Router();
 
@@ -26,7 +28,7 @@ healthRouter.get('/health', async (req, res) => {
 
   return res.json({
     status: 'ok',
-    version: '1.2.0',
+    version: pkg.version,
     timestamp: new Date().toISOString(),
     services: {
       amdl: {

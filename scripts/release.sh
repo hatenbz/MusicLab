@@ -159,19 +159,37 @@ if $DRY_RUN; then
   exit 0
 fi
 
-# Step 4: Commit and tag in git
+# Step 4: Keep the backend version in sync (it is served by GET /health)
+echo "→ Syncing backend package version..."
+python3 - "$REPO_ROOT/backend" "$VERSION" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+root, version = Path(sys.argv[1]), sys.argv[2]
+for name in ("package.json", "package-lock.json"):
+    path = root / name
+    data = json.loads(path.read_text())
+    data["version"] = version
+    if name == "package-lock.json":
+        data.setdefault("packages", {}).setdefault("", {})["version"] = version
+    path.write_text(json.dumps(data, indent=2) + "\n")
+PY
+
+# Step 5: Commit and tag in git
 cd "$REPO_ROOT"
 echo "→ Committing release changes..."
-git add MusicLab/Resources/Info.plist community-source.json docs/community-source.json
+git add MusicLab/Resources/Info.plist community-source.json docs/community-source.json \
+  backend/package.json backend/package-lock.json
 git commit -m "chore(release): v${VERSION}"
 git tag -a "v${VERSION}" -m "MusicLab v${VERSION}"
 
-# Step 5: Push git commit and tag
+# Step 6: Push git commit and tag
 echo "→ Pushing commits and tags to origin..."
 git push origin master
 git push origin "v${VERSION}"
 
-# Step 6: Create GitHub Release and upload IPA
+# Step 7: Create GitHub Release and upload IPA
 echo "→ Publishing GitHub Release v${VERSION}..."
 gh release create "v${VERSION}" "$IPA_PATH#MusicLab.ipa" \
   --title "MusicLab v${VERSION}" \

@@ -1,0 +1,36 @@
+name: tests
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Create test token
+        run: |
+          mkdir -p data
+          printf 'ci-test-token-%040d\n' 0 > data/token.secret
+
+      - name: Syntax check
+        run: |
+          for f in src/*.js; do node --check "$f"; done
+
+      - name: Run tests
+        run: npm test

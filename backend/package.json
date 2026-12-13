@@ -1,12 +1,12 @@
 {
   "name": "musiclab-backend",
-  "version": "1.2.0",
-  "description": "Music Lab backend — amdl job runner + catalog proxy",
+  "version": "1.3.2",
+  "description": "Music Lab backend \u2014 amdl job runner + catalog proxy",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "test": "node --test --test-concurrency=1 tests/*.test.js",
+    "test": "DESTINATIONS= DEFAULT_DESTINATION= AMDL_BIN=./tests/fake-amdl.js AMDL_CWD=. node --test --test-concurrency=1 tests/*.test.js",
     "generate-token": "node scripts/generate-token.js",
     "setup": "node scripts/setup.js",
     "users": "node scripts/manage-users.js"
