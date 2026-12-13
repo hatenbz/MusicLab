@@ -45,18 +45,6 @@ git clone https://github.com/ihatenosebleedz/MusicLab.git && cd MusicLab && ./sc
 
 > You can inspect [scripts/setup-backend.sh](https://github.com/ihatenosebleedz/MusicLab/blob/master/scripts/setup-backend.sh) on GitHub before running it—which is encouraged for anything you run on your machine.
 
-Or set it up manually:
-
-```bash
-git clone https://github.com/ihatenosebleedz/MusicLab.git
-cd MusicLab/backend
-npm install
-npm run generate-token
-cp .env.example .env
-# Edit .env with your paths, then:
-npm start
-```
-
 Need more detail (systemd/OpenRC services, the `amdl` CLI, DRM helpers, Navidrome integration)? See the [Self-Hosting Setup Guide](docs/SETUP_GUIDE.md).
 
 To cleanly uninstall the backend (stops services and optionally removes tools/data while keeping your music library untouched):
