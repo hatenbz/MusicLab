@@ -11,7 +11,7 @@
  * setting) and rewrite ONLY the save-folder keys.
  */
 
-import { readFileSync, writeFileSync, existsSync, mkdirSync, copyFileSync } from 'fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, copyFileSync, renameSync } from 'fs';
 import { dirname, join } from 'path';
 import { createHash } from 'crypto';
 
@@ -73,7 +73,9 @@ export function buildDestinationCwd(baseCwd, destPath, workRoot) {
   const workdir = join(workRoot, slug);
   mkdirSync(workdir, { recursive: true });
 
-  writeFileSync(join(workdir, 'config.yaml'), modified, 'utf8');
+  const configPath = join(workdir, 'config.yaml');
+  writeFileSync(`${configPath}.tmp`, modified, 'utf8');
+  renameSync(`${configPath}.tmp`, configPath);
 
   // amdl warns (but continues) without the example file; copying it keeps the
   // generated dir equivalent to running from the real repository.

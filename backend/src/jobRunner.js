@@ -6,7 +6,7 @@ import { spawn } from 'child_process';
 import { existsSync, writeFileSync, mkdirSync } from 'fs';
 import { dirname, join } from 'path';
 import { config } from './config.js';
-import { updateJob, insertTracks, getActiveJobs } from './db.js';
+import { getJob, updateJob, insertTracks, getActiveJobs } from './db.js';
 import { buildDestinationCwd } from './amdlConfig.js';
 import { parseAppleMusicUrl } from './urlParser.js';
 import { fetchPlaylistTracks, songUrl } from './appleMusic.js';
@@ -87,7 +87,12 @@ const activeProcesses = new Map();
 
 // Work queue
 const jobQueue = [];
-let isProcessing = false;
+let runningJobs = 0;
+const activeAccounts = new Set();
+
+function getAccountKey(jobId) {
+  return getJob(jobId)?.ownerUserId ?? '__anonymous__';
+}
 
 export function enqueueJob(jobId, amdlBin = config.amdl.bin, amdlCwd = config.amdl.cwd) {
   jobQueue.push({ jobId, amdlBin, amdlCwd });
@@ -124,18 +129,23 @@ export function cancelJob(jobId) {
   });
 }
 
-async function processNextJob() {
-  if (isProcessing || jobQueue.length === 0) return;
-  isProcessing = true;
-  const { jobId, amdlBin, amdlCwd } = jobQueue.shift();
+function processNextJob() {
+  while (runningJobs < config.maxConcurrentJobs && jobQueue.length > 0) {
+    const nextIdx = jobQueue.findIndex(({ jobId }) => !activeAccounts.has(getAccountKey(jobId)));
+    if (nextIdx === -1) break;
 
-  try {
-    await runJob(jobId, amdlBin, amdlCwd);
-  } catch (err) {
-    console.error(`[jobRunner] Error running job ${jobId}:`, err);
-  } finally {
-    isProcessing = false;
-    processNextJob();
+    const [{ jobId, amdlBin, amdlCwd }] = jobQueue.splice(nextIdx, 1);
+    const accountKey = getAccountKey(jobId);
+    activeAccounts.add(accountKey);
+    runningJobs += 1;
+
+    runJob(jobId, amdlBin, amdlCwd)
+      .catch((err) => console.error(`[jobRunner] Error running job ${jobId}:`, err))
+      .finally(() => {
+        activeAccounts.delete(accountKey);
+        runningJobs -= 1;
+        processNextJob();
+      });
   }
 }
 
@@ -194,6 +204,11 @@ async function runJob(jobId, amdlBin, amdlCwd) {
   const amdlArgs = ['--json'];
   let playlistName = null;
   let expectedTotal = null;
+  if (job.type === 'artist') {
+    // amdl prompts on stdin to pick albums for artist URLs. Non-interactive
+    // jobs must opt into every album explicitly or they hang forever.
+    amdlArgs.push('--all-album');
+  }
   if (job.type === 'playlist') {
     updateJob(jobId, {
       state: 'resolving',
@@ -262,6 +277,7 @@ async function runJob(jobId, amdlBin, amdlCwd) {
     const child = spawn(binPath, amdlArgs, {
       cwd: spawnCwd,
       detached: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
       env: { ...process.env, PATH: process.env.PATH }
     });
 

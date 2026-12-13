@@ -97,6 +97,7 @@ Download the latest `MusicLab.ipa` from [GitHub Releases](https://github.com/iha
 - **Live progress:** track number (`Track x of N`), decryption percent, throughput, and ETA.
 - **Ordered playlists:** public Apple Music playlists are resolved, downloaded into proper artist/album folders, and saved as an order-preserving `.m3u8` for Navidrome.
 - **Per-track or whole-release:** browse full tracklists (beyond 100 tracks, plus your personal MusicKit library playlists) and download one song or everything.
+- **Concurrent multi-user queue:** runs 1 active download per account at a time, up to `MAX_CONCURRENT_JOBS` (default `5`) in parallel across users.
 
 ### Library & Accounts
 - **Multiple libraries:** pick a destination library in Settings or per import.

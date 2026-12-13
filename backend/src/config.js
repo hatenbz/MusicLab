@@ -61,6 +61,11 @@ export const config = {
   tokenFile: resolve(e.TOKEN_FILE ?? './data/token.secret'),
   dbPath:    resolve(e.DB_PATH    ?? './data/jobs.db'),
 
+  maxConcurrentJobs: (() => {
+    const parsed = parseInt(e.MAX_CONCURRENT_JOBS ?? '5', 10);
+    return Number.isNaN(parsed) ? 5 : Math.max(1, parsed);
+  })(),
+
   amdl: {
     cwd: e.AMDL_CWD ?? '/home/nbz/apple-music-downloader',
     bin: e.AMDL_BIN ?? './amdl',

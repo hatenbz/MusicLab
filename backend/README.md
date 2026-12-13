@@ -11,12 +11,19 @@ Minimal, robust Node.js backend proxying Apple Music catalog requests and managi
 - npm >= 10
 
 ### Setup
+One-liner (clones the repo, installs dependencies, and configures `amdl`):
+```bash
+git clone https://github.com/ihatenosebleedz/MusicLab.git && cd MusicLab && ./scripts/setup-backend.sh
+```
+The script finds your `amdl` installation, asks whether to clone it if missing, or prompts for its path if it lives somewhere non-standard. It then installs dependencies and creates the bearer token.
+
+Manual setup:
 ```bash
 cd backend
 npm install
 npm run generate-token
 ```
-This generates a high-entropy secret token saved to `backend/data/token.secret`.
+This generates a high-entropy secret token saved to `backend/data/token.secret` (skipped if one already exists).
 
 ### Running Locally
 ```bash
@@ -53,6 +60,7 @@ See `.env.example` for full options:
 | `DB_PATH` | `./data/jobs.db` | SQLite database file location |
 | `AMDL_CWD` | `/home/nbz/apple-music-downloader` | Working directory for `amdl` CLI |
 | `AMDL_BIN` | `./amdl` | Executable path for `amdl` |
+| `MAX_CONCURRENT_JOBS` | `5` | Maximum number of import jobs that download at the same time (1 per account) |
 | `NAVIDROME_URL` | `http://127.0.0.1:4533` | Navidrome OpenSubsonic base URL |
 | `NAVIDROME_USER` | `nbz` | Navidrome OpenSubsonic username |
 | `NAVIDROME_PASS` | `""` | Navidrome password (MD5 token salted at runtime) |
