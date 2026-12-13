@@ -1,5 +1,8 @@
 # MusicLab
 
+> [!WARNING]
+> **Use at your own risk.** By installing or using MusicLab, you confirm that you know what you are doing and understand the trouble you could get into. Downloading and decrypting Apple Music content can break Apple's Terms of Service and copyright or anti-circumvention laws where you live. Possible consequences include suspension or termination of your Apple account and legal action. You alone are responsible for how you use this tool and for following the law.
+
 > **Download songs, albums, and playlists from Apple Music straight into your personal Navidrome library with one tap from the iOS Share Sheet.**
 
 <p align="center">
