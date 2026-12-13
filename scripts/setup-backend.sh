@@ -79,16 +79,19 @@ detect_init() {
 
 install_service() {
   local init="$1"
-  local node_bin run_user run_group
-  node_bin="$(command -v node)"
+  local svc_name="$2"
+  local svc_desc="$3"
+  local svc_cwd="$4"
+  local svc_exec="$5"
+  local run_user run_group
   run_user="${SUDO_USER:-${DOAS_USER:-$(id -un)}}"
   run_group="$(id -gn "$run_user")"
 
   case "$init" in
     systemd)
-      as_root tee /etc/systemd/system/musiclab-backend.service >/dev/null <<EOF
+      as_root tee "/etc/systemd/system/${svc_name}.service" >/dev/null <<EOF
 [Unit]
-Description=MusicLab Backend
+Description=$svc_desc
 After=network-online.target
 Wants=network-online.target
 
@@ -96,8 +99,8 @@ Wants=network-online.target
 Type=simple
 User=$run_user
 Group=$run_group
-WorkingDirectory=$BACKEND_DIR
-ExecStart=$node_bin $BACKEND_DIR/src/server.js
+WorkingDirectory=$svc_cwd
+ExecStart=$svc_exec
 Restart=on-failure
 RestartSec=5
 Environment=NODE_ENV=production
@@ -106,18 +109,22 @@ Environment=NODE_ENV=production
 WantedBy=multi-user.target
 EOF
       as_root systemctl daemon-reload
-      as_root systemctl enable --now musiclab-backend
-      say "Installed and started systemd service: musiclab-backend"
+      as_root systemctl enable --now "$svc_name"
+      say "Installed and started systemd service: $svc_name"
       ;;
     openrc)
-      as_root tee /etc/init.d/musiclab-backend >/dev/null <<EOF
+      local cmd_bin cmd_args
+      cmd_bin="${svc_exec%% *}"
+      cmd_args="${svc_exec#* }"
+      [ "$cmd_args" = "$cmd_bin" ] && cmd_args=""
+      as_root tee "/etc/init.d/${svc_name}" >/dev/null <<EOF
 #!/sbin/openrc-run
-name="musiclab-backend"
-description="MusicLab Backend"
-command="$node_bin"
-command_args="$BACKEND_DIR/src/server.js"
+name="$svc_name"
+description="$svc_desc"
+command="$cmd_bin"
+command_args="$cmd_args"
 command_user="$run_user:$run_group"
-directory="$BACKEND_DIR"
+directory="$svc_cwd"
 command_background=true
 pidfile="/run/\${RC_SVCNAME}.pid"
 
@@ -125,28 +132,27 @@ depend() {
   need net
 }
 EOF
-      as_root chmod +x /etc/init.d/musiclab-backend
-      as_root rc-update add musiclab-backend default
-      as_root rc-service musiclab-backend restart
-      say "Installed and started OpenRC service: musiclab-backend"
+      as_root chmod +x "/etc/init.d/${svc_name}"
+      as_root rc-update add "$svc_name" default
+      as_root rc-service "$svc_name" restart
+      say "Installed and started OpenRC service: $svc_name"
       ;;
     runit)
-      local sv_dir="/etc/sv/musiclab-backend"
+      local sv_dir="/etc/sv/${svc_name}"
       local service_dir="/var/service"
       [ -d /run/runit/service ] && [ ! -d /var/service ] && service_dir="/run/runit/service"
       as_root mkdir -p "$sv_dir"
       as_root tee "$sv_dir/run" >/dev/null <<EOF
 #!/bin/sh
-cd "$BACKEND_DIR" || exit 1
-exec chpst -u "$run_user:$run_group" "$node_bin" "$BACKEND_DIR/src/server.js" 2>&1
+cd "$svc_cwd" || exit 1
+exec chpst -u "$run_user:$run_group" $svc_exec 2>&1
 EOF
       as_root chmod +x "$sv_dir/run"
-      as_root ln -sf "$sv_dir" "$service_dir/musiclab-backend"
-      say "Installed and enabled runit service: musiclab-backend"
+      as_root ln -sf "$sv_dir" "$service_dir/${svc_name}"
+      say "Installed and enabled runit service: $svc_name"
       ;;
     *)
       say "Automatic service setup is not supported for '$init'."
-      say "You can start MusicLab manually with: cd backend && npm start"
       return 1
       ;;
   esac
@@ -267,60 +273,81 @@ say "wrapper-lite is a helper service that logs into your Apple Music account"
 say "and unlocks songs so amdl can download them (runs locally on port 12340)."
 
 WRAPPER_RUNNING=0
+WRAPPER_BIN=""
 if command -v curl >/dev/null 2>&1 && curl -fsS http://127.0.0.1:12340/status >/dev/null 2>&1; then
   WRAPPER_RUNNING=1
   say "wrapper-lite is already running on http://127.0.0.1:12340."
 fi
 
 if [ "$WRAPPER_RUNNING" -eq 0 ]; then
-  WRAPPER_BIN=""
-  for candidate in "$DEFAULT_WRAPPER_DIR/wrapper-lite" "$HOME/wrapper-lite/wrapper-lite" "$AMDL_DIR/wrapper-lite" "$(command -v wrapper-lite 2>/dev/null || true)"; do
-    if [ -n "$candidate" ] && [ -f "$candidate" ] && [ -x "$candidate" ]; then
+  for candidate in \
+    "$DEFAULT_WRAPPER_DIR/wrapper-lite-rootless" \
+    "$DEFAULT_WRAPPER_DIR/wrapper-lite-qemu" \
+    "$DEFAULT_WRAPPER_DIR/wrapper-lite" \
+    "$HOME/wrapper-lite/wrapper-lite-rootless" \
+    "$HOME/wrapper-lite/wrapper-lite" \
+    "$AMDL_DIR/wrapper-lite-rootless" \
+    "$AMDL_DIR/wrapper-lite"; do
+    if [ -f "$candidate" ] && [ -x "$candidate" ]; then
       WRAPPER_BIN="$candidate"
       break
     fi
   done
 
-  say "  - 'y': Looks for (or lets you point to) your wrapper-lite program and launches it"
-  say "         so you can sign in with your Apple ID and password."
-  say "  - 'n': Skips this step (you can start wrapper-lite yourself later)."
+  say "  - 'y': Downloads the latest wrapper-lite build (via nightly.link) into"
+  say "         $DEFAULT_WRAPPER_DIR and signs into your Apple Music account."
+  say "  - 'n': Skips this step (you can set up wrapper-lite yourself later)."
   if ask_yes "Set up and sign into wrapper-lite now?"; then
     if [ -z "$WRAPPER_BIN" ] && command -v curl >/dev/null 2>&1; then
-      say "Checking GitHub for a prebuilt wrapper-lite release..."
+      say "Downloading latest wrapper-lite CI build from SyngUp/wrapper (lite branch)..."
       ARCH="$(uname -m)"
       case "$ARCH" in
-        x86_64|amd64) ARCH_PATTERN="amd64|x86_64" ;;
-        aarch64|arm64) ARCH_PATTERN="arm64|aarch64" ;;
-        *) ARCH_PATTERN="$ARCH" ;;
+        x86_64|amd64) ARTIFACT_NAME="wrapper-lite-linux-x86_64" ;;
+        aarch64|arm64) ARTIFACT_NAME="wrapper-lite-qemu-linux-aarch64" ;;
+        *) ARTIFACT_NAME="" ;;
       esac
-      WRAPPER_URL="$(curl -fsSL "https://api.github.com/repos/WorldObservationLog/wrapper/releases/latest" \
-        | node -e "const fs=require('fs');const d=JSON.parse(fs.readFileSync(0,'utf8'));const re=new RegExp('lite.*($ARCH_PATTERN)|($ARCH_PATTERN).*lite','i');const a=(d.assets||[]).find(x=>re.test(x.name));console.log(a?a.browser_download_url:'');" 2>/dev/null || true)"
-      if [ -n "$WRAPPER_URL" ]; then
+      RUN_ID=""
+      if [ -n "$ARTIFACT_NAME" ]; then
+        RUN_ID="$(curl -fsSL "https://api.github.com/repos/SyngUp/wrapper/actions/runs?branch=lite&status=success&per_page=1" \
+          | node -e "const fs=require('fs');const d=JSON.parse(fs.readFileSync(0,'utf8'));console.log(d.workflow_runs?.[0]?.id||'');" 2>/dev/null || true)"
+      fi
+      if [ -n "$RUN_ID" ]; then
         mkdir -p "$DEFAULT_WRAPPER_DIR"
-        if [[ "$WRAPPER_URL" == *.tar.gz ]]; then
-          curl -fsSL "$WRAPPER_URL" | tar -xz -C "$DEFAULT_WRAPPER_DIR"
-        elif [[ "$WRAPPER_URL" == *.zip ]] && command -v unzip >/dev/null 2>&1; then
-          curl -fsSL "$WRAPPER_URL" -o "$DEFAULT_WRAPPER_DIR/wrapper-lite.zip"
-          unzip -o -q "$DEFAULT_WRAPPER_DIR/wrapper-lite.zip" -d "$DEFAULT_WRAPPER_DIR"
-          rm -f "$DEFAULT_WRAPPER_DIR/wrapper-lite.zip"
-        else
-          curl -fsSL "$WRAPPER_URL" -o "$DEFAULT_WRAPPER_DIR/wrapper-lite"
-        fi
-        if [ -f "$DEFAULT_WRAPPER_DIR/wrapper-lite" ]; then
-          chmod +x "$DEFAULT_WRAPPER_DIR/wrapper-lite"
-          WRAPPER_BIN="$DEFAULT_WRAPPER_DIR/wrapper-lite"
-          say "Downloaded wrapper-lite to $WRAPPER_BIN."
+        ZIP_PATH="$DEFAULT_WRAPPER_DIR/${ARTIFACT_NAME}.zip"
+        if curl -fsSL "https://nightly.link/SyngUp/wrapper/actions/runs/${RUN_ID}/${ARTIFACT_NAME}.zip" -o "$ZIP_PATH"; then
+          if command -v unzip >/dev/null 2>&1; then
+            unzip -o -q "$ZIP_PATH" -d "$DEFAULT_WRAPPER_DIR"
+          elif command -v python3 >/dev/null 2>&1; then
+            python3 -m zipfile -e "$ZIP_PATH" "$DEFAULT_WRAPPER_DIR"
+          else
+            say "Error: 'unzip' or 'python3' is needed to extract $ZIP_PATH."
+          fi
+          rm -f "$ZIP_PATH"
+          for bin_name in wrapper-lite-rootless wrapper-lite-qemu wrapper-lite; do
+            if [ -f "$DEFAULT_WRAPPER_DIR/$bin_name" ]; then
+              chmod +x "$DEFAULT_WRAPPER_DIR/$bin_name"
+              [ -z "$WRAPPER_BIN" ] && WRAPPER_BIN="$DEFAULT_WRAPPER_DIR/$bin_name"
+            fi
+          done
+          [ -f "$DEFAULT_WRAPPER_DIR/rootfs/system/bin/lite" ] && chmod +x "$DEFAULT_WRAPPER_DIR/rootfs/system/bin/lite"
+          [ -f "$DEFAULT_WRAPPER_DIR/rootfs/system/bin/linker64" ] && chmod +x "$DEFAULT_WRAPPER_DIR/rootfs/system/bin/linker64"
+          [ -n "$WRAPPER_BIN" ] && say "Downloaded wrapper-lite to $WRAPPER_BIN."
         fi
       fi
     fi
 
     if [ -z "$WRAPPER_BIN" ]; then
-      say "No prebuilt wrapper-lite binary was found automatically."
+      say "Could not auto-download wrapper-lite."
       printf 'Enter the path to your wrapper-lite file (or press Enter to skip): '
       read -r WRAPPER_INPUT || true
       WRAPPER_INPUT="${WRAPPER_INPUT/#\~/$HOME}"
-      if [ -d "$WRAPPER_INPUT" ] && [ -f "$WRAPPER_INPUT/wrapper-lite" ]; then
-        WRAPPER_INPUT="$WRAPPER_INPUT/wrapper-lite"
+      if [ -d "$WRAPPER_INPUT" ]; then
+        for bin_name in wrapper-lite-rootless wrapper-lite-qemu wrapper-lite; do
+          if [ -f "$WRAPPER_INPUT/$bin_name" ]; then
+            WRAPPER_INPUT="$WRAPPER_INPUT/$bin_name"
+            break
+          fi
+        done
       fi
       if [ -f "$WRAPPER_INPUT" ]; then
         chmod +x "$WRAPPER_INPUT"
@@ -331,8 +358,25 @@ if [ "$WRAPPER_RUNNING" -eq 0 ]; then
     fi
 
     if [ -n "$WRAPPER_BIN" ]; then
-      say "Starting wrapper-lite — sign in with your Apple ID & password (press Ctrl+C once done if it stays open)..."
-      (cd "$(dirname "$WRAPPER_BIN")" && "$WRAPPER_BIN") || true
+      WRAPPER_DIR="$(dirname "$WRAPPER_BIN")"
+      [ -d "$WRAPPER_DIR/rootfs" ] && mkdir -p "$WRAPPER_DIR/rootfs/data"
+      say "Sign in with your Apple ID and password (cached locally by wrapper-lite for decryption)."
+      printf 'Apple ID email (or press Enter to skip login for now): '
+      read -r APPLE_ID || true
+      if [ -n "$APPLE_ID" ]; then
+        printf 'Apple ID password (input hidden): '
+        read -rs APPLE_PASS || true
+        printf '\n'
+        if [ -n "$APPLE_PASS" ]; then
+          if [[ "$(basename "$WRAPPER_BIN")" == "wrapper-lite-rootless" ]]; then
+            (cd "$WRAPPER_DIR" && "$WRAPPER_BIN" --login "${APPLE_ID}:${APPLE_PASS}" --base-dir /data) || true
+          else
+            (cd "$WRAPPER_DIR" && "$WRAPPER_BIN" --login "${APPLE_ID}:${APPLE_PASS}") || true
+          fi
+        else
+          say "Password was empty; skipped login."
+        fi
+      fi
     else
       say "Skipped wrapper-lite for now. Make sure it is running on http://127.0.0.1:12340 before downloading."
     fi
@@ -400,6 +444,8 @@ PORT="${PORT:-3000}"
 
 INIT_SYSTEM="$(detect_init)"
 SERVICE_INSTALLED=0
+WRAPPER_SERVICE_INSTALLED=0
+NODE_BIN="$(command -v node)"
 if [ "$INIT_SYSTEM" != "unknown" ]; then
   say "Detected init system: $INIT_SYSTEM"
   say "A background service keeps MusicLab running automatically after reboots"
@@ -407,8 +453,20 @@ if [ "$INIT_SYSTEM" != "unknown" ]; then
   say "  - 'y': Installs, enables, and starts the 'musiclab-backend' service now."
   say "  - 'n': Leaves it manual (you start it yourself with 'npm start')."
   if ask_yes "Install and start MusicLab as a background service?"; then
-    if install_service "$INIT_SYSTEM"; then
+    if install_service "$INIT_SYSTEM" "musiclab-backend" "MusicLab Backend" "$BACKEND_DIR" "$NODE_BIN $BACKEND_DIR/src/server.js"; then
       SERVICE_INSTALLED=1
+    fi
+    if [ -n "$WRAPPER_BIN" ] && [ "$WRAPPER_RUNNING" -eq 0 ]; then
+      WRAPPER_DIR="$(dirname "$WRAPPER_BIN")"
+      WRAPPER_EXEC="$WRAPPER_BIN --host 127.0.0.1 --port 12340"
+      if [[ "$(basename "$WRAPPER_BIN")" == "wrapper-lite-rootless" ]]; then
+        WRAPPER_EXEC="$WRAPPER_BIN --base-dir /data --host 127.0.0.1 --port 12340"
+      fi
+      if ask_yes "Also install and start wrapper-lite as a background service?"; then
+        if install_service "$INIT_SYSTEM" "wrapper-lite" "wrapper-lite Apple Music Helper" "$WRAPPER_DIR" "$WRAPPER_EXEC"; then
+          WRAPPER_SERVICE_INSTALLED=1
+        fi
+      fi
     fi
   fi
 fi
