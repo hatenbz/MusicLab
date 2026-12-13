@@ -30,25 +30,66 @@ export function applyDestination(baseConfigText, destPath) {
     throw new Error(`Destination path must be absolute, got: ${JSON.stringify(destPath)}`);
   }
 
-  const seen = new Set();
-  const out = baseConfigText.split('\n').map((line) => {
-    const match = line.match(/^(\s*)(alac|atmos|aac)-save-folder:(.*)$/);
-    if (!match) return line;
+  const seenLegacy = new Set();
+  const seenPaths = new Set();
+  let hasPathsSection = false;
+  let inPathsSection = false;
+  let pathsIndent = null;
 
-    const [, indent, key, rest] = match;
-    seen.add(key);
+  const lines = baseConfigText.split('\n').map((line) => {
+    const pathsHeader = line.match(/^(\s*)paths:\s*(?:#.*)?$/);
+    if (pathsHeader) {
+      hasPathsSection = true;
+      inPathsSection = true;
+      pathsIndent = pathsHeader[1].length;
+      return line;
+    }
+
+    if (inPathsSection) {
+      const trimmed = line.trim();
+      if (trimmed && !trimmed.startsWith('#')) {
+        const leadingSpaces = line.match(/^(\s*)/)[1].length;
+        if (leadingSpaces <= pathsIndent) {
+          inPathsSection = false;
+        } else {
+          const nestedMatch = line.match(/^(\s*)(alac|atmos|aac):(.*)$/);
+          if (nestedMatch) {
+            const [, indent, key, rest] = nestedMatch;
+            seenPaths.add(key);
+            const hashIndex = rest.indexOf('#');
+            const comment = hashIndex >= 0 ? rest.slice(hashIndex) : '';
+            return `${indent}${key}: ${JSON.stringify(destPath)}${comment ? '   ' + comment : ''}`;
+          }
+        }
+      }
+    }
+
+    const legacyMatch = line.match(/^(\s*)(alac|atmos|aac)-save-folder:(.*)$/);
+    if (!legacyMatch) return line;
+
+    const [, indent, key, rest] = legacyMatch;
+    seenLegacy.add(key);
     const hashIndex = rest.indexOf('#');
     const comment = hashIndex >= 0 ? rest.slice(hashIndex) : '';
     return `${indent}${key}-save-folder: ${destPath}${comment ? '   ' + comment : ''}`;
   });
 
-  // Preserve keys the base config never defined (amdl would otherwise fall back
-  // to config.yaml.example defaults, i.e. the wrong folder again).
-  for (const key of AUDIO_SAVE_KEYS) {
-    if (!seen.has(key)) out.push(`${key}-save-folder: ${destPath}`);
+  if (hasPathsSection) {
+    // Fill any missing audio keys inside the `paths:` block.
+    const pathsIdx = lines.findIndex((l) => /^\s*paths:\s*(?:#.*)?$/.test(l));
+    const missing = AUDIO_SAVE_KEYS.filter((k) => !seenPaths.has(k));
+    if (pathsIdx !== -1 && missing.length > 0) {
+      const baseIndent = ' '.repeat(pathsIndent + 2);
+      lines.splice(pathsIdx + 1, 0, ...missing.map((k) => `${baseIndent}${k}: ${JSON.stringify(destPath)}`));
+    }
+  } else {
+    // Legacy config: preserve keys the base config never defined.
+    for (const key of AUDIO_SAVE_KEYS) {
+      if (!seenLegacy.has(key)) lines.push(`${key}-save-folder: ${destPath}`);
+    }
   }
 
-  return out.join('\n');
+  return lines.join('\n');
 }
 
 /**

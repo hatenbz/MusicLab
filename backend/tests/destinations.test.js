@@ -130,3 +130,19 @@ test('applyDestination adds missing keys and rejects relative paths', () => {
 
   assert.throws(() => applyDestination('a: b', 'relative/path'), /absolute/);
 });
+
+test('applyDestination rewrites nested paths block in newer amdl configs', () => {
+  const base = [
+    'paths:',
+    '  alac: "AM-Lossless"',
+    '  atmos: "AM-Atmos" # keep',
+    '  aac: "AM-AAC"',
+    '  mv: "AM-MV"',
+    'other: true',
+  ].join('\n');
+  const out = applyDestination(base, BRYON);
+  assert.match(out, /  alac: "\/mnt\/media\/Music\/Bryon's Library"/);
+  assert.match(out, /  atmos: "\/mnt\/media\/Music\/Bryon's Library"\s+# keep/);
+  assert.match(out, /  aac: "\/mnt\/media\/Music\/Bryon's Library"/);
+  assert.match(out, /  mv: "AM-MV"/);
+});
