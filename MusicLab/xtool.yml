@@ -11,10 +11,10 @@ resources:
   - Resources/Icons/AppIcon-Pride@3x.png
   - Resources/Icons/AppIcon-Pride@2x~ipad.png
   - Resources/Icons/AppIcon-Pride@3x~ipad.png
-  - Resources/Icons/AppIcon-Blue@2x.png
-  - Resources/Icons/AppIcon-Blue@3x.png
-  - Resources/Icons/AppIcon-Blue@2x~ipad.png
-  - Resources/Icons/AppIcon-Blue@3x~ipad.png
+  - Resources/Icons/AppIcon-Blue2@2x.png
+  - Resources/Icons/AppIcon-Blue2@3x.png
+  - Resources/Icons/AppIcon-Blue2@2x~ipad.png
+  - Resources/Icons/AppIcon-Blue2@3x~ipad.png
   - Resources/Icons/AppIcon-Green@2x.png
   - Resources/Icons/AppIcon-Green@3x.png
   - Resources/Icons/AppIcon-Green@2x~ipad.png
@@ -27,7 +27,7 @@ resources:
   - Resources/Icons/AppIcon-Orange@3x.png
   - Resources/Icons/AppIcon-Orange@2x~ipad.png
   - Resources/Icons/AppIcon-Orange@3x~ipad.png
-  - Resources/Icons/AppIcon-Indigo@2x.png
-  - Resources/Icons/AppIcon-Indigo@3x.png
-  - Resources/Icons/AppIcon-Indigo@2x~ipad.png
-  - Resources/Icons/AppIcon-Indigo@3x~ipad.png
+  - Resources/Icons/AppIcon-Indigo2@2x.png
+  - Resources/Icons/AppIcon-Indigo2@3x.png
+  - Resources/Icons/AppIcon-Indigo2@2x~ipad.png
+  - Resources/Icons/AppIcon-Indigo2@3x~ipad.png

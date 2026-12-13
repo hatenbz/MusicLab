@@ -58,11 +58,11 @@ private extension AccentOption {
         switch self {
         case .musicRed: return "AppIcon-MusicRed"
         case .pride: return "AppIcon-Pride"
-        case .blue: return "AppIcon-Blue"
+        case .blue: return "AppIcon-Blue2"
         case .green: return "AppIcon-Green"
         case .purple: return "AppIcon-Purple"
         case .orange: return "AppIcon-Orange"
-        case .indigo: return "AppIcon-Indigo"
+        case .indigo: return "AppIcon-Indigo2"
         }
     }
 }

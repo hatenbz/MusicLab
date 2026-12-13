@@ -10,11 +10,11 @@
 	<dict>
 		<key>CFBundleAlternateIcons</key>
 		<dict>
-			<key>AppIcon-Blue</key>
+			<key>AppIcon-Blue2</key>
 			<dict>
 				<key>CFBundleIconFiles</key>
 				<array>
-					<string>AppIcon-Blue</string>
+					<string>AppIcon-Blue2</string>
 				</array>
 				<key>UIPrerenderedIcon</key>
 				<false/>
@@ -28,11 +28,11 @@
 				<key>UIPrerenderedIcon</key>
 				<false/>
 			</dict>
-			<key>AppIcon-Indigo</key>
+			<key>AppIcon-Indigo2</key>
 			<dict>
 				<key>CFBundleIconFiles</key>
 				<array>
-					<string>AppIcon-Indigo</string>
+					<string>AppIcon-Indigo2</string>
 				</array>
 				<key>UIPrerenderedIcon</key>
 				<false/>
@@ -88,11 +88,11 @@
 	<dict>
 		<key>CFBundleAlternateIcons</key>
 		<dict>
-			<key>AppIcon-Blue</key>
+			<key>AppIcon-Blue2</key>
 			<dict>
 				<key>CFBundleIconFiles</key>
 				<array>
-					<string>AppIcon-Blue</string>
+					<string>AppIcon-Blue2</string>
 				</array>
 				<key>UIPrerenderedIcon</key>
 				<false/>
@@ -106,11 +106,11 @@
 				<key>UIPrerenderedIcon</key>
 				<false/>
 			</dict>
-			<key>AppIcon-Indigo</key>
+			<key>AppIcon-Indigo2</key>
 			<dict>
 				<key>CFBundleIconFiles</key>
 				<array>
-					<string>AppIcon-Indigo</string>
+					<string>AppIcon-Indigo2</string>
 				</array>
 				<key>UIPrerenderedIcon</key>
 				<false/>

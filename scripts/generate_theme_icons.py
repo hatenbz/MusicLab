@@ -49,6 +49,14 @@ GRADIENTS = {
     "Indigo": [(0.345, 0.337, 0.839), (0.369, 0.361, 0.902)],
 }
 
+# Icon names are part of iOS's alternate-icon cache key. Bump a name (append 2,
+# 3, ...) whenever that icon's artwork changes, otherwise devices keep showing
+# the previously cached image even after an app update.
+ICON_BASENAMES = {
+    "Blue": "AppIcon-Blue2",
+    "Indigo": "AppIcon-Indigo2",
+}
+
 
 def gradient_layer(colors, vertical=False):
     coords = np.linspace(0.0, 1.0, SIZE, dtype=np.float32)
@@ -94,10 +102,11 @@ def main():
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     for name, colors in GRADIENTS.items():
+        base = ICON_BASENAMES.get(name, f"AppIcon-{name}")
         master = render(colors, vertical=(name == "Pride"))
         for suffix, size in SIZES.items():
             icon = master if size == SIZE else master.resize((size, size), Image.LANCZOS)
-            path = OUT_DIR / f"AppIcon-{name}{suffix}.png"
+            path = OUT_DIR / f"{base}{suffix}.png"
             icon.save(path, "PNG", optimize=True)
             print(f"wrote {path.relative_to(REPO_ROOT)}")
 
