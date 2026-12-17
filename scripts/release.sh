@@ -77,6 +77,23 @@ if [[ -z "$NOTES" ]]; then
   NOTES="MusicLab v${VERSION} release update."
 fi
 
+# Login shells like fish do not read ~/.bashrc, so Swift installed under
+# ~/.local/share/swift may not be on PATH. Add it if it is missing.
+if ! command -v swift &>/dev/null; then
+  for swift_bin in "$HOME"/.local/share/swift/*/usr/bin; do
+    if [[ -x "$swift_bin/swift" ]]; then
+      export PATH="$swift_bin:$PATH"
+      break
+    fi
+  done
+fi
+
+# xtool ships the libxml2 that the system Swift toolchain lacks on some distros.
+XT_LIB="$HOME/.local/share/xtool/squashfs-root/usr/lib"
+if [[ -d "$XT_LIB" && ":$LD_LIBRARY_PATH:" != *":$XT_LIB:"* ]]; then
+  export LD_LIBRARY_PATH="$XT_LIB${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+fi
+
 # Verify prerequisites
 for cmd in git gh zip stat python3; do
   if ! command -v "$cmd" &>/dev/null; then
@@ -85,9 +102,15 @@ for cmd in git gh zip stat python3; do
   fi
 done
 
-if ! $SKIP_BUILD && ! command -v xtool &>/dev/null; then
-  echo "Error: 'xtool' is required to build the iOS app. Please install xtool or pass --skip-build."
-  exit 1
+if ! $SKIP_BUILD; then
+  if ! command -v xtool &>/dev/null; then
+    echo "Error: 'xtool' is required to build the iOS app. Please install xtool or pass --skip-build."
+    exit 1
+  fi
+  if ! command -v swift &>/dev/null; then
+    echo "Error: 'swift' is required to build the iOS app. Install the Swift toolchain or pass --skip-build."
+    exit 1
+  fi
 fi
 
 echo "======================================================"
