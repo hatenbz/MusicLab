@@ -3,6 +3,7 @@
 import Foundation
 import MusicLabActivity
 import MusicLabCore
+import UIKit
 
 /// Owns the download Live Activity: starts it when jobs become active, keeps
 /// the Dynamic Island in sync with the poll loop, and dismisses it when the
@@ -15,10 +16,31 @@ final class DownloadActivityController {
     private var flushTask: Task<Void, Never>?
     private var lastUpdate = Date.distantPast
     private var metadata: [String: JobDisplayMetadata] = [:]
+    private let continuedTask = DownloadContinuedTaskController()
+    private var isSuppressedForContinuedTask = false
+    var onContinuedTaskExpired: (() -> Void)?
+    var onContinuedTaskActivated: (() -> Void)?
 
     /// ActivityKit throttles frequent local updates; one per second is plenty
     /// for the app's poll cadence.
     private let minimumInterval: TimeInterval = 1
+
+    init() {
+        continuedTask.onBecameActive = { [weak self] in
+            guard let self else { return }
+            if UIApplication.shared.applicationState != .active {
+                self.suspendForBackground()
+            }
+            self.onContinuedTaskActivated?()
+        }
+        continuedTask.onExpired = { [weak self] in
+            self?.onContinuedTaskExpired?()
+        }
+    }
+
+    var isContinuedTaskActive: Bool {
+        continuedTask.isActive
+    }
 
     func update(jobs: [Job], metadata: [String: JobDisplayMetadata], isSubmitting: Bool) {
         self.metadata = metadata
@@ -27,7 +49,35 @@ final class DownloadActivityController {
             finish(jobs: jobs)
             return
         }
-        desired = makeState(active: active, isSubmitting: isSubmitting)
+        let state = makeState(active: active, isSubmitting: isSubmitting)
+        desired = state
+        continuedTask.update(state: state)
+        scheduleFlush()
+    }
+
+    /// Ends the custom Live Activity while the system continued-processing
+    /// task's UI is showing, so the Dynamic Island doesn't display both.
+    func suspendForBackground() {
+        guard !isSuppressedForContinuedTask else { return }
+        isSuppressedForContinuedTask = true
+        flushTask?.cancel()
+        flushTask = nil
+        guard let current = activity else {
+            shown = nil
+            return
+        }
+        activity = nil
+        shown = nil
+        Task {
+            await current.end(nil, dismissalPolicy: .immediate)
+        }
+    }
+
+    /// Restores the custom Live Activity when returning to the foreground.
+    func resumeInForeground() {
+        guard isSuppressedForContinuedTask else { return }
+        isSuppressedForContinuedTask = false
+        lastUpdate = .distantPast
         scheduleFlush()
     }
 
@@ -35,6 +85,8 @@ final class DownloadActivityController {
     func endAll() {
         flushTask?.cancel()
         flushTask = nil
+        continuedTask.finish(state: nil, success: false)
+        isSuppressedForContinuedTask = false
         guard let current = activity else {
             desired = nil
             shown = nil
@@ -51,13 +103,8 @@ final class DownloadActivityController {
     // MARK: - Lifecycle
 
     private func finish(jobs: [Job]) {
-        guard let current = activity else {
-            desired = nil
-            return
-        }
         flushTask?.cancel()
         flushTask = nil
-        activity = nil
         shown = nil
         desired = nil
 
@@ -67,6 +114,13 @@ final class DownloadActivityController {
             .first
 
         let finalState = finished.map { makeFinalState(for: $0) }
+        continuedTask.finish(
+            state: finalState,
+            success: finalState?.phase != .failed
+        )
+
+        guard let current = activity else { return }
+        activity = nil
         Task {
             if let finalState {
                 await current.end(
@@ -80,6 +134,7 @@ final class DownloadActivityController {
     }
 
     private func scheduleFlush() {
+        guard !isSuppressedForContinuedTask else { return }
         guard flushTask == nil, let desired, desired != shown else { return }
         let wait = max(0, minimumInterval - Date.now.timeIntervalSince(lastUpdate))
         flushTask = Task { [weak self] in
@@ -91,6 +146,7 @@ final class DownloadActivityController {
 
     private func flush() async {
         flushTask = nil
+        guard !isSuppressedForContinuedTask else { return }
         guard let desired, desired != shown else { return }
 
         if let activity {

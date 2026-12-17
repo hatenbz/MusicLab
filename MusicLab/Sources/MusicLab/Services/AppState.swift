@@ -247,6 +247,15 @@ public final class AppState: ObservableObject {
     
     public init() {
         Self.activeInstance = self
+        #if os(iOS)
+        downloadActivity.onContinuedTaskExpired = { [weak self] in
+            self?.endBackgroundPollTask()
+        }
+        downloadActivity.onContinuedTaskActivated = { [weak self] in
+            guard let self, self.isAppInBackground, self.backgroundPollTask == nil else { return }
+            self.startBackgroundPollLoop()
+        }
+        #endif
         #if canImport(UserNotifications)
         notificationDelegate.appState = self
         UNUserNotificationCenter.current().delegate = notificationDelegate

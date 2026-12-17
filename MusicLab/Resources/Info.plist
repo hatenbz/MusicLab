@@ -5,6 +5,7 @@
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>com.nbz.MusicLab.refresh</string>
+		<string>com.nbz.MusicLab.download-queue.*</string>
 	</array>
 	<key>CFBundleIcons</key>
 	<dict>

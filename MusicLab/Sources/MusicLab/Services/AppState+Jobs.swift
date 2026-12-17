@@ -25,10 +25,16 @@ extension AppState {
     func startBackgroundPollLoop() {
         backgroundPollTask?.cancel()
         let holder = backgroundTaskHolder
-        holder.begin(name: "MusicLabPollActiveDownloads") { [weak self] in
-            Task { @MainActor [weak self] in
-                self?.backgroundPollTask?.cancel()
-                self?.backgroundPollTask = nil
+        if !downloadActivity.isContinuedTaskActive {
+            holder.begin(name: "MusicLabPollActiveDownloads") { [weak self] in
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    // A continued processing task keeps the app alive past the
+                    // regular background grace period, so keep polling.
+                    if self.downloadActivity.isContinuedTaskActive { return }
+                    self.backgroundPollTask?.cancel()
+                    self.backgroundPollTask = nil
+                }
             }
         }
 
@@ -62,6 +68,7 @@ extension AppState {
             isAppInBackground = false
             #if os(iOS)
             endBackgroundPollTask()
+            downloadActivity.resumeInForeground()
             #endif
             Task {
                 await self.syncNotificationAuthorization(
@@ -76,9 +83,14 @@ extension AppState {
             }
         case .background:
             isAppInBackground = true
-            if isAuthenticated && notifyOnCompletion && (activeJobsCount > 0 || isSubmitting || !trackedActiveJobIds.isEmpty) {
+            if isAuthenticated && (activeJobsCount > 0 || isSubmitting || !trackedActiveJobIds.isEmpty) {
                 #if os(iOS)
-                scheduleBackgroundRefresh()
+                if notifyOnCompletion {
+                    scheduleBackgroundRefresh()
+                }
+                if downloadActivity.isContinuedTaskActive {
+                    downloadActivity.suspendForBackground()
+                }
                 startBackgroundPollLoop()
                 #endif
             }
