@@ -33,7 +33,13 @@ let package = Package(
         ),
         .target(
             name: "MusicLabWidgets",
-            dependencies: ["MusicLabActivity"]
+            dependencies: ["MusicLabActivity"],
+            linkerSettings: [
+                // xtool links extensions with `-e _NSExtensionMain`, so without
+                // this the linker dead-strips the WidgetBundle `main` and ships
+                // an extension binary with no widget code. See xtool issue #313.
+                .unsafeFlags(["-Xlinker", "-u", "-Xlinker", "_main"]),
+            ]
         ),
         .testTarget(
             name: "MusicLabCoreTests",

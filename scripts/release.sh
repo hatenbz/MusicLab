@@ -181,6 +181,7 @@ if $DRY_RUN; then
   echo " [DRY RUN] Release v${VERSION} completed locally."
   echo " Files modified:"
   echo "   - MusicLab/Resources/Info.plist"
+  echo "   - MusicLab/Resources/MusicLabWidgets-Info.plist"
   echo "   - community-source.json"
   echo "   - docs/community-source.json"
   echo "   - Builds/MusicLab.ipa"
@@ -209,7 +210,8 @@ PY
 # Step 5: Commit and tag in git
 cd "$REPO_ROOT"
 echo "→ Committing release changes..."
-git add MusicLab/Resources/Info.plist community-source.json docs/community-source.json \
+git add MusicLab/Resources/Info.plist MusicLab/Resources/MusicLabWidgets-Info.plist \
+  community-source.json docs/community-source.json \
   backend/package.json backend/package-lock.json
 git commit -m "chore(release): v${VERSION}"
 git tag -a "v${VERSION}" -m "MusicLab v${VERSION}"

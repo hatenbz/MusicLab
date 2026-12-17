@@ -112,13 +112,18 @@ def main():
     version = args.version.lstrip("v")
     repo_root = os.path.abspath(args.repo_root)
     plist_path = os.path.join(repo_root, "MusicLab", "Resources", "Info.plist")
+    widget_plist_path = os.path.join(repo_root, "MusicLab", "Resources", "MusicLabWidgets-Info.plist")
     source_path = os.path.join(repo_root, "community-source.json")
     docs_path = os.path.join(repo_root, "docs", "community-source.json")
     
     date_str = args.date or datetime.date.today().isoformat()
     
     if not args.skip_plist:
-        update_info_plist(plist_path, version, args.build_number)
+        new_build = update_info_plist(plist_path, version, args.build_number)
+        # App extension versions must match the containing app or iOS may
+        # refuse to load the extension.
+        if os.path.exists(widget_plist_path):
+            update_info_plist(widget_plist_path, version, new_build)
     if not args.skip_source:
         update_source_json(source_path, version, args.ipa_size, args.notes, date_str, docs_path)
     
