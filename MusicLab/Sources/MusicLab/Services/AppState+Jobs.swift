@@ -753,6 +753,13 @@ extension AppState {
             }
             if trackedChanged { self.saveTrackedActiveJobIds() }
             if notifiedChanged { self.saveNotifiedJobIds() }
+            #if os(iOS)
+            self.downloadActivity.update(
+                jobs: self.jobs,
+                metadata: self.resolvedJobMetadata,
+                isSubmitting: self.isSubmitting
+            )
+            #endif
         } catch BackendClientError.unauthorized {
             handleSessionExpired()
         } catch {

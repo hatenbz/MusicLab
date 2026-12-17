@@ -314,6 +314,10 @@
 	</dict>
 	<key>NSAppleMusicUsageDescription</key>
 	<string>MusicLab accesses Apple Music to search and import your playlists into your music library.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
+	<key>NSSupportsLiveActivitiesFrequentUpdates</key>
+	<true/>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>

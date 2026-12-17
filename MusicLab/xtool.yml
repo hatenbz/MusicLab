@@ -1,5 +1,9 @@
 version: 1
 bundleID: com.nbz.MusicLab
+product: MusicLab
+extensions:
+  - product: MusicLabWidgets
+    infoPath: Resources/MusicLabWidgets-Info.plist
 infoPath: Resources/Info.plist
 iconPath: Resources/AppIcon.png
 resources:

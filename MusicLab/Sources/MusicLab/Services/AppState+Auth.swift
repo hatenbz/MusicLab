@@ -282,6 +282,7 @@ extension AppState {
 
         #if os(iOS)
         endBackgroundPollTask()
+        downloadActivity.endAll()
         #endif
         previewPlayer.stop()
 

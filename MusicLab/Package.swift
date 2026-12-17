@@ -15,14 +15,25 @@ let package = Package(
             name: "MusicLab",
             targets: ["MusicLab"]
         ),
+        .library(
+            name: "MusicLabWidgets",
+            targets: ["MusicLabWidgets"]
+        ),
     ],
     targets: [
         .target(
             name: "MusicLabCore"
         ),
         .target(
+            name: "MusicLabActivity"
+        ),
+        .target(
             name: "MusicLab",
-            dependencies: ["MusicLabCore"]
+            dependencies: ["MusicLabCore", "MusicLabActivity"]
+        ),
+        .target(
+            name: "MusicLabWidgets",
+            dependencies: ["MusicLabActivity"]
         ),
         .testTarget(
             name: "MusicLabCoreTests",

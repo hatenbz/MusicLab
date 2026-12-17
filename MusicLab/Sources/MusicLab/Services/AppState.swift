@@ -162,6 +162,7 @@ public final class AppState: ObservableObject {
     var backgroundPollTask: Task<Void, Never>? = nil
     #if os(iOS)
     let backgroundTaskHolder = BackgroundTaskHolder()
+    let downloadActivity = DownloadActivityController()
     #endif
     
     // Notifications & Developer Options
