@@ -35,7 +35,7 @@ What I'm working on next — synced from Todoist and updated daily. Edit the Tod
 <!-- roadmap:start -->
 <!-- Auto-generated from Todoist by scripts/sync-roadmap.mjs — do not edit manually. -->
 
-### to do
+### To do:
 - [ ] Make the preview mini player Liquid Glass
 - [ ] Only show the mini player after leaving the previewed song's page
 - [ ] Requeue waiting jobs after a server restart
@@ -43,7 +43,6 @@ What I'm working on next — synced from Todoist and updated daily. Edit the Tod
 - [ ] Stop overlapping jobs writing the same file at once
 - [ ] Make tests create their own temp token
 - [ ] fix red text in settings when theme is selected
-- [ ] add roadmap to github
 <!-- roadmap:end -->
 
 ## Requirements
