@@ -1,10 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { tmpdir } from 'node:os';
+import { resolve } from 'node:path';
+import { createTestEnv } from './testEnv.js';
 
-process.env.DB_PATH = join(mkdtempSync(join(tmpdir(), 'ml-recover-')), 'jobs.db');
+createTestEnv('ml-recover-');
 process.env.MAX_CONCURRENT_JOBS = '2';
 
 const { recoverActiveJobs } = await import('../src/jobRunner.js');

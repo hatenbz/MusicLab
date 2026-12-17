@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, readFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createTestEnv } from './testEnv.js';
 
 // Configure log sources + a fake credential BEFORE config.js is imported.
+const env = createTestEnv('musiclab-logs-test-');
 const dir = mkdtempSync(join(tmpdir(), 'musiclab-logs-'));
 const backendLog = join(dir, 'backend.log');
 const wrapperLog = join(dir, 'wrapper.log');
@@ -26,11 +28,10 @@ writeFileSync(
 writeFileSync(wrapperLog, 'wrapper-lite listening on 127.0.0.1:12340');
 
 const { createApp } = await import('../src/server.js');
-const { config } = await import('../src/config.js');
 const { redact } = await import('../src/logs.js');
 
 const app = createApp();
-const token = readFileSync(config.tokenFile, 'utf8').trim();
+const token = env.token;
 const auth = { Authorization: `Bearer ${token}` };
 
 function listen() {

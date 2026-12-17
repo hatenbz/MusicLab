@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { createTestEnv } from './testEnv.js';
+
+const env = createTestEnv('musiclab-dest-test-');
 
 // Configure destinations BEFORE config.js is imported.
 const BRYON = "/mnt/media/Music/Bryon's Library";
@@ -14,7 +16,7 @@ const { config, parseDestinations } = await import('../src/config.js');
 const { applyDestination } = await import('../src/amdlConfig.js');
 
 const app = createApp();
-const token = readFileSync(config.tokenFile, 'utf8').trim();
+const token = env.token;
 const auth = { Authorization: `Bearer ${token}` };
 
 function listen() {

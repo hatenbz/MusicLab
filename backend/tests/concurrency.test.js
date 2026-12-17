@@ -1,10 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { tmpdir } from 'node:os';
+import { resolve } from 'node:path';
+import { createTestEnv } from './testEnv.js';
 
-process.env.DB_PATH = join(mkdtempSync(join(tmpdir(), 'ml-conc-')), 'jobs.db');
+createTestEnv('ml-conc-');
 process.env.MAX_CONCURRENT_JOBS = '2';
 
 const { enqueueJob, cancelJob } = await import('../src/jobRunner.js');
@@ -68,4 +67,41 @@ test('runs up to MAX_CONCURRENT_JOBS across different accounts and 1 per account
   cancelJob('u1-b');
   cancelJob('u3-a');
   await wait(500);
+});
+
+test('overlapping jobs for the same URL do not run at the same time', async () => {
+  const bin = resolve('tests/fake-amdl.js');
+  const now = new Date().toISOString();
+  const sharedUrl = 'https://music.apple.com/us/album/cancel-shared/1';
+
+  for (const [id, owner] of [['same-a', 'user-a'], ['same-b', 'user-b']]) {
+    insertJob({
+      id,
+      type: 'album',
+      url: sharedUrl,
+      name: id,
+      artist_name: null,
+      artwork_url: null,
+      progress_hint: 'Job enqueued',
+      destination_id: null,
+      destination_path: null,
+      owner_user_id: owner,
+      state: 'queued',
+      stage: 'resolving',
+      created_at: now,
+      updated_at: now
+    });
+    enqueueJob(id, bin, process.cwd());
+  }
+
+  await wait(400);
+  assert.equal(getJob('same-a').state, 'resolving');
+  assert.equal(getJob('same-b').state, 'queued');
+
+  cancelJob('same-a');
+  await wait(400);
+  assert.equal(getJob('same-b').state, 'resolving');
+
+  cancelJob('same-b');
+  await wait(400);
 });

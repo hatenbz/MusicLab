@@ -27,6 +27,9 @@ writeFileSync(
 );
 writeFileSync(join(repo, 'config.yaml.example'), 'alac-save-folder: /mnt/media/Music\n');
 
+import { createTestEnv } from './testEnv.js';
+createTestEnv('ml-jobrunner-');
+
 const { spawnCwdForJob, formatEta } = await import('../src/jobRunner.js');
 
 test('formatEta renders short, minute and hour durations', () => {

@@ -60,6 +60,7 @@ struct MusicLabApp: App {
     #endif
     @StateObject private var appState = AppState()
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.colorScheme) private var colorScheme
     
     var body: some Scene {
         WindowGroup {
@@ -77,8 +78,17 @@ struct MusicLabApp: App {
             .onOpenURL { url in
                 appState.handleIncomingURL(url)
             }
+            .onAppear {
+                ThemeManager.shared.refreshAppIcon(isDark: colorScheme == .dark)
+            }
+            .onChange(of: colorScheme) { _, newScheme in
+                ThemeManager.shared.refreshAppIcon(isDark: newScheme == .dark)
+            }
             .onChange(of: scenePhase) { _, newPhase in
                 appState.handleScenePhaseChange(newPhase)
+                if newPhase == .active {
+                    ThemeManager.shared.refreshAppIcon(isDark: colorScheme == .dark)
+                }
             }
             .onChange(of: appState.isAuthenticated) { _, authenticated in
                 if authenticated {

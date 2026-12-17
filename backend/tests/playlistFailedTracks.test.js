@@ -1,10 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
-import { join } from 'node:path';
-import { tmpdir } from 'node:os';
+import { createTestEnv } from './testEnv.js';
 
-process.env.DB_PATH = join(mkdtempSync(join(tmpdir(), 'ml-failed-tracks-')), 'jobs.db');
+createTestEnv('ml-failed-tracks-');
 
 const { findFailedPlaylistTracks } = await import('../src/jobRunner.js');
 const { insertJob, insertFailedTracks, getJob, listJobs } = await import('../src/db.js');

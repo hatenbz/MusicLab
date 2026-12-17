@@ -2,11 +2,13 @@
 """
 generate_theme_icons.py - Build alternate app icons for each accent theme.
 
-Every accent gets a variant with the theme's gradient behind the same white
-glyph. Output is written to MusicLab/Resources/Icons/ as loose, opaque RGB PNGs
-(no alpha channel), which is what iOS requires for CFBundleAlternateIcons;
-asset catalogs are not supported by xtool. The primary icon
-(Resources/AppIcon.png) remains the untouched default.
+Every accent gets two variants whose glyph (logo) is filled with the theme's
+color while the background stays dark or white to match iOS light/dark mode:
+`AppIcon-<Theme>` (dark background) and `AppIcon-<Theme>-Light` (white
+background). Output is written to MusicLab/Resources/Icons/ as loose, opaque
+RGB PNGs (no alpha channel), which is what iOS requires for
+CFBundleAlternateIcons; asset catalogs are not supported by xtool. The primary
+icon (Resources/AppIcon.png) remains the untouched default.
 
 Usage: python3 scripts/generate_theme_icons.py
 """
@@ -22,7 +24,8 @@ SOURCE_ICON = REPO_ROOT / "MusicLab" / "Resources" / "AppIcon.png"
 OUT_DIR = REPO_ROOT / "MusicLab" / "Resources" / "Icons"
 
 SIZE = 1024
-BACKGROUND = (11, 11, 15)
+DARK_BACKGROUND = (11, 11, 15)
+LIGHT_BACKGROUND = (255, 255, 255)
 SIZES = {
     "@2x": 120,
     "@3x": 180,
@@ -53,8 +56,13 @@ GRADIENTS = {
 # 3, ...) whenever that icon's artwork changes, otherwise devices keep showing
 # the previously cached image even after an app update.
 ICON_BASENAMES = {
-    "Blue": "AppIcon-Blue2",
-    "Indigo": "AppIcon-Indigo2",
+    "MusicRed": "AppIcon-MusicRed2",
+    "Pride": "AppIcon-Pride2",
+    "Blue": "AppIcon-Blue3",
+    "Green": "AppIcon-Green2",
+    "Purple": "AppIcon-Purple2",
+    "Orange": "AppIcon-Orange2",
+    "Indigo": "AppIcon-Indigo3",
 }
 
 
@@ -82,17 +90,18 @@ def gradient_layer(colors, vertical=False):
 def glyph_mask():
     src = np.asarray(Image.open(SOURCE_ICON).convert("RGB"), dtype=np.float32)
     luminance = src.mean(axis=2)
-    bg = float(np.mean(BACKGROUND))
+    bg = float(np.mean(DARK_BACKGROUND))
     mask = np.clip((luminance - bg) / (255.0 - bg), 0.0, 1.0)
     return Image.fromarray(np.round(mask * 255.0).astype(np.uint8), "L")
 
 
-def render(colors, vertical=False):
+def render(colors, background, vertical=False):
     # iOS renders icons that carry an alpha channel as a black square, so keep
-    # the output as opaque RGB.
-    canvas = gradient_layer(colors, vertical=vertical)
-    white = Image.new("RGB", canvas.size, (255, 255, 255))
-    canvas.paste(white, mask=glyph_mask())
+    # the output as opaque RGB. The logo is the theme color; the background is
+    # dark or white to match iOS appearance.
+    canvas = Image.new("RGB", (SIZE, SIZE), background)
+    logo = gradient_layer(colors, vertical=vertical)
+    canvas.paste(logo, mask=glyph_mask())
     return canvas
 
 
@@ -103,12 +112,17 @@ def main():
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     for name, colors in GRADIENTS.items():
         base = ICON_BASENAMES.get(name, f"AppIcon-{name}")
-        master = render(colors, vertical=(name == "Pride"))
-        for suffix, size in SIZES.items():
-            icon = master if size == SIZE else master.resize((size, size), Image.LANCZOS)
-            path = OUT_DIR / f"{base}{suffix}.png"
-            icon.save(path, "PNG", optimize=True)
-            print(f"wrote {path.relative_to(REPO_ROOT)}")
+        variants = [
+            (base, DARK_BACKGROUND),
+            (f"{base}-Light", LIGHT_BACKGROUND),
+        ]
+        for variant, background in variants:
+            master = render(colors, background, vertical=(name == "Pride"))
+            for suffix, size in SIZES.items():
+                icon = master if size == SIZE else master.resize((size, size), Image.LANCZOS)
+                path = OUT_DIR / f"{variant}{suffix}.png"
+                icon.save(path, "PNG", optimize=True)
+                print(f"wrote {path.relative_to(REPO_ROOT)}")
 
 
 if __name__ == "__main__":

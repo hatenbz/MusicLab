@@ -171,9 +171,19 @@ const activeProcesses = new Map();
 const jobQueue = [];
 let runningJobs = 0;
 const activeAccounts = new Set();
+// Destinations/URLs currently being written by a running job. Overlapping
+// jobs that could write the same files are kept queued instead of racing.
+const activeFileLocks = new Set();
 
 function getAccountKey(jobId) {
   return getJob(jobId)?.ownerUserId ?? '__anonymous__';
+}
+
+function getFileLockKey(jobId) {
+  const job = getJob(jobId);
+  if (!job) return null;
+  if (job.destinationPath) return `dest:${job.destinationPath}`;
+  return `url:${job.url}`;
 }
 
 export function enqueueJob(jobId, amdlBin = config.amdl.bin, amdlCwd = config.amdl.cwd) {
@@ -215,18 +225,26 @@ export function cancelJob(jobId) {
 
 function processNextJob() {
   while (runningJobs < config.maxConcurrentJobs && jobQueue.length > 0) {
-    const nextIdx = jobQueue.findIndex(({ jobId }) => !activeAccounts.has(getAccountKey(jobId)));
+    const nextIdx = jobQueue.findIndex(({ jobId }) => {
+      if (activeAccounts.has(getAccountKey(jobId))) return false;
+      const lockKey = getFileLockKey(jobId);
+      if (lockKey && activeFileLocks.has(lockKey)) return false;
+      return true;
+    });
     if (nextIdx === -1) break;
 
     const [{ jobId, amdlBin, amdlCwd }] = jobQueue.splice(nextIdx, 1);
     const accountKey = getAccountKey(jobId);
+    const fileLockKey = getFileLockKey(jobId);
     activeAccounts.add(accountKey);
+    if (fileLockKey) activeFileLocks.add(fileLockKey);
     runningJobs += 1;
 
     runJob(jobId, amdlBin, amdlCwd)
       .catch((err) => console.error(`[jobRunner] Error running job ${jobId}:`, err))
       .finally(() => {
         activeAccounts.delete(accountKey);
+        if (fileLockKey) activeFileLocks.delete(fileLockKey);
         runningJobs -= 1;
         processNextJob();
       });
@@ -451,7 +469,8 @@ async function runJob(jobId, amdlBin, amdlCwd) {
             const libraryDir = job.destinationPath || config.navidrome.musicFolder;
             const playlistPath = playlistFilePath(
               libraryDir,
-              playlistName || job.name || `Playlist_${jobId.slice(0, 8)}`
+              playlistName || job.name || `Playlist_${jobId.slice(0, 8)}`,
+              jobId.slice(0, 8)
             );
             mkdirSync(dirname(playlistPath), { recursive: true });
             writeFileSync(

@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { createApp } from '../src/server.js';
-import { parseAppleMusicUrl } from '../src/urlParser.js';
-import { config } from '../src/config.js';
+import { createTestEnv } from './testEnv.js';
+
+const env = createTestEnv('musiclab-api-test-');
+const { createApp } = await import('../src/server.js');
+const { parseAppleMusicUrl } = await import('../src/urlParser.js');
 
 const app = createApp();
 
@@ -45,7 +46,7 @@ test('Auth requirement on protected endpoints', async () => {
     const unauthRes = await fetch(`http://127.0.0.1:${port}/jobs`);
     assert.equal(unauthRes.status, 401);
 
-    const token = readFileSync(config.tokenFile, 'utf8').trim();
+    const token = env.token;
     const authRes = await fetch(`http://127.0.0.1:${port}/jobs`, {
       headers: {
         'Authorization': `Bearer ${token}`
@@ -62,7 +63,7 @@ test('Auth requirement on protected endpoints', async () => {
 test('Job submission, execution with fake-amdl, and inspection', async () => {
   const server = app.listen(0);
   const port = server.address().port;
-  const token = readFileSync(config.tokenFile, 'utf8').trim();
+  const token = env.token;
 
   try {
     const testUrl = `https://music.apple.com/us/album/test-album/${Date.now()}`;
@@ -107,7 +108,7 @@ test('Job submission, execution with fake-amdl, and inspection', async () => {
 test('Job cancellation endpoint', async () => {
   const server = app.listen(0);
   const port = server.address().port;
-  const token = readFileSync(config.tokenFile, 'utf8').trim();
+  const token = env.token;
 
   try {
     const testUrl = `https://music.apple.com/us/album/cancel-test/${Date.now()}`;
@@ -146,7 +147,7 @@ test('Job cancellation endpoint', async () => {
 test('Invalid Apple Music URL rejection', async () => {
   const server = app.listen(0);
   const port = server.address().port;
-  const token = readFileSync(config.tokenFile, 'utf8').trim();
+  const token = env.token;
 
   try {
     const postRes = await fetch(`http://127.0.0.1:${port}/jobs`, {

@@ -22,10 +22,18 @@ export function sanitizePlaylistName(name) {
     .trim();
 }
 
-/** Absolute path for a playlist file inside a library directory. */
-export function playlistFilePath(libraryDir, name) {
+/**
+ * Absolute path for a playlist file inside a library directory.
+ *
+ * When `uniqueId` is supplied (the job id), it is appended to the filename so
+ * two different playlists that share a display name never overwrite each
+ * other. The user-visible name stays intact in the `#PLAYLIST:` tag.
+ */
+export function playlistFilePath(libraryDir, name, uniqueId) {
   const safeName = sanitizePlaylistName(name) || 'playlist';
-  return join(libraryDir, `${safeName}.m3u8`);
+  const safeId = uniqueId ? sanitizePlaylistName(uniqueId) : '';
+  const base = safeId ? `${safeName} (${safeId})` : safeName;
+  return join(libraryDir, `${base}.m3u8`);
 }
 
 /**

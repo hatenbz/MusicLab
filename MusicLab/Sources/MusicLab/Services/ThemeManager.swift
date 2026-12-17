@@ -12,8 +12,12 @@ public final class ThemeManager: ObservableObject {
     private static let accentDefaultsKey = "musiclab.accentOption"
 
     @Published public var accentOption: AccentOption = .musicRed
+    private var isDarkAppearance = true
 
     public init() {
+        #if canImport(UIKit)
+        isDarkAppearance = UITraitCollection.current.userInterfaceStyle == .dark
+        #endif
         loadAccent()
     }
 
@@ -38,11 +42,20 @@ public final class ThemeManager: ObservableObject {
         applyAppIcon(for: option)
     }
 
-    /// Swaps the home screen icon to match the selected accent.
+    /// Re-applies the icon when iOS switches between light and dark appearance.
+    /// Light mode gets the white-background icon, dark mode the dark-background one.
+    public func refreshAppIcon(isDark: Bool) {
+        if isDarkAppearance != isDark {
+            isDarkAppearance = isDark
+        }
+        applyAppIcon(for: accentOption)
+    }
+
+    /// Swaps the home screen icon to match the selected accent and appearance.
     private func applyAppIcon(for option: AccentOption) {
         #if canImport(UIKit)
         guard UIApplication.shared.supportsAlternateIcons else { return }
-        let desired = option.alternateIconName
+        let desired = option.alternateIconName(isDark: isDarkAppearance)
         guard UIApplication.shared.alternateIconName != desired else { return }
         UIApplication.shared.setAlternateIconName(desired) { error in
             if let error {
@@ -54,15 +67,17 @@ public final class ThemeManager: ObservableObject {
 }
 
 private extension AccentOption {
-    var alternateIconName: String {
+    func alternateIconName(isDark: Bool) -> String {
+        let base: String
         switch self {
-        case .musicRed: return "AppIcon-MusicRed"
-        case .pride: return "AppIcon-Pride"
-        case .blue: return "AppIcon-Blue2"
-        case .green: return "AppIcon-Green"
-        case .purple: return "AppIcon-Purple"
-        case .orange: return "AppIcon-Orange"
-        case .indigo: return "AppIcon-Indigo2"
+        case .musicRed: base = "AppIcon-MusicRed2"
+        case .pride: base = "AppIcon-Pride2"
+        case .blue: base = "AppIcon-Blue3"
+        case .green: base = "AppIcon-Green2"
+        case .purple: base = "AppIcon-Purple2"
+        case .orange: base = "AppIcon-Orange2"
+        case .indigo: base = "AppIcon-Indigo3"
         }
+        return isDark ? base : "\(base)-Light"
     }
 }

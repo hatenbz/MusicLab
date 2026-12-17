@@ -8,8 +8,11 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fetchPlaylistTracks, songUrl, fetchCatalogMetadata } from '../src/appleMusic.js';
-import { resolvePlaylistSongs } from '../src/jobRunner.js';
+import { createTestEnv } from './testEnv.js';
+
+createTestEnv('ml-applemusic-');
+const { fetchPlaylistTracks, songUrl, fetchCatalogMetadata } = await import('../src/appleMusic.js');
+const { resolvePlaylistSongs } = await import('../src/jobRunner.js');
 
 const TOKEN = 'test-token';
 

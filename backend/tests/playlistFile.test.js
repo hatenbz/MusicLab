@@ -34,6 +34,14 @@ test('playlistFilePath falls back to "playlist" when the name is empty', () => {
   assert.equal(playlistFilePath('/music/Lib', '   '), '/music/Lib/playlist.m3u8');
 });
 
+test('playlistFilePath appends the job id so same-named playlists do not overwrite each other', () => {
+  const a = playlistFilePath('/music/Lib', 'Sad', 'aaaaaaaa');
+  const b = playlistFilePath('/music/Lib', 'Sad', 'bbbbbbbb');
+  assert.equal(a, '/music/Lib/Sad (aaaaaaaa).m3u8');
+  assert.equal(b, '/music/Lib/Sad (bbbbbbbb).m3u8');
+  assert.notEqual(a, b);
+});
+
 test('buildPlaylistM3U8 preserves track order and uses absolute paths', () => {
   const tracks = [
     { artist: 'The Flat Stanleys', title: 'Me vs Your Friends', path: "/lib/A/01. Me vs Your Friends.flac" },

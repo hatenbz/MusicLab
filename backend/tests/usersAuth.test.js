@@ -1,13 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { createTestEnv } from './testEnv.js';
 
-// Isolate DB in a temporary directory before importing config/server.
-const tmpDir = mkdtempSync(join(tmpdir(), 'musiclab-auth-test-'));
-process.env.DB_PATH = join(tmpDir, 'jobs.db');
-process.env.TOKEN_FILE = join(tmpDir, 'token.secret');
+// Isolate DB + temp token before importing config/server.
+createTestEnv('musiclab-auth-test-');
 process.env.DESTINATIONS = JSON.stringify({
   bryon: '/tmp/bryon',
   elijah: '/tmp/elijah',

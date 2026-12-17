@@ -71,7 +71,9 @@ public struct SettingsView: View {
                                 Task { await appState.removeAvatar() }
                             } label: {
                                 Label("Remove Profile Picture", systemImage: "trash")
+                                    .foregroundStyle(accentOption.color)
                             }
+                            .tint(accentOption.color)
                             .disabled(appState.isUpdatingAvatar)
                         }
                         #endif
@@ -86,7 +88,9 @@ public struct SettingsView: View {
                             isShowingSignOutConfirm = true
                         } label: {
                             Label("Sign Out", systemImage: "rectangle.portrait.and.arrow.right")
+                                .foregroundStyle(accentOption.color)
                         }
+                        .tint(accentOption.color)
                     } header: {
                         Text("Account")
                     } footer: {
@@ -389,7 +393,9 @@ public struct SettingsView: View {
                     Task { await appState.removeAvatar() }
                 } label: {
                     Label("Remove Photo", systemImage: "trash")
+                        .foregroundStyle(accentOption.color)
                 }
+                .tint(accentOption.color)
             }
         } label: {
             baseAvatar
