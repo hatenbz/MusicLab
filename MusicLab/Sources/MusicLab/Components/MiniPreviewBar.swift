@@ -81,7 +81,7 @@ public struct MiniPreviewBar: View {
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
                     Rectangle()
-                        .fill(accentOption.color.opacity(0.14))
+                        .fill(Color.primary.opacity(0.12))
                     Rectangle()
                         .fill(accentOption.color)
                         .frame(width: proxy.size.width * min(max(previewPlayer.progress, 0), 1))
@@ -90,9 +90,8 @@ public struct MiniPreviewBar: View {
             }
             .frame(height: 3)
         }
-        .clipShape(RoundedRectangle(cornerRadius: CornerRadius.md, style: .continuous))
-        .cardSurface(cornerRadius: CornerRadius.md)
-        .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
+        .clipShape(RoundedRectangle(cornerRadius: CornerRadius.lg, style: .continuous))
+        .glassEffect(in: RoundedRectangle(cornerRadius: CornerRadius.lg, style: .continuous))
         .padding(.horizontal, Spacing.md)
     }
 
