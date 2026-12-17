@@ -1,6 +1,6 @@
 {
   "name": "musiclab-backend",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "description": "Music Lab backend \u2014 amdl job runner + catalog proxy",
   "main": "src/server.js",
   "scripts": {
