@@ -1,4 +1,5 @@
 import ActivityKit
+import AppIntents
 import MusicLabActivity
 import SwiftUI
 import WidgetKit
@@ -41,16 +42,19 @@ struct DownloadLiveActivity: Widget {
                         .lineLimit(1)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        if let progress = context.state.progress {
-                            ProgressView(value: progress)
-                                .tint(phaseTint(context.state.phase))
+                    HStack(alignment: .center, spacing: 8) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            if let progress = context.state.progress {
+                                ProgressView(value: progress)
+                                    .tint(phaseTint(context.state.phase))
+                            }
+                            Text(context.state.detail)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        Text(context.state.detail)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        ActivityActionButton(state: context.state)
                     }
                     .padding(.horizontal, 6)
                 }
@@ -134,6 +138,55 @@ private struct LockScreenCard: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
+            ActivityActionButton(state: state)
         }
+    }
+}
+
+private struct ActivityActionButton: View {
+    let state: DownloadActivityAttributes.ContentState
+
+    var body: some View {
+        if let jobId = state.jobId,
+           !jobId.isEmpty,
+           state.phase != .completed,
+           state.phase != .failed {
+            Button(intent: CancelDownloadIntent(jobId: jobId)) {
+                buttonLabel("Cancel", systemImage: "xmark")
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Cancel download")
+        } else if state.phase == .failed,
+                  let url = state.jobUrl,
+                  !url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            Button(intent: retryIntent) {
+                buttonLabel("Retry", systemImage: "arrow.clockwise")
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Retry download")
+        }
+    }
+
+    private var retryIntent: RetryDownloadIntent {
+        RetryDownloadIntent(
+            jobId: state.jobId ?? "",
+            url: state.jobUrl ?? "",
+            name: state.jobName ?? state.title,
+            title: state.title,
+            artistName: state.subtitle,
+            artworkUrl: state.artworkUrl ?? "",
+            destinationId: state.destinationId ?? ""
+        )
+    }
+
+    private func buttonLabel(_ title: String, systemImage: String) -> some View {
+        Label(title, systemImage: systemImage)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.white)
+            .lineLimit(1)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(Capsule().fill(Color.white.opacity(0.18)))
+            .contentShape(Capsule())
     }
 }

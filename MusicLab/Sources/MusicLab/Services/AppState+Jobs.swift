@@ -769,7 +769,8 @@ extension AppState {
             self.downloadActivity.update(
                 jobs: self.jobs,
                 metadata: self.resolvedJobMetadata,
-                isSubmitting: self.isSubmitting
+                isSubmitting: self.isSubmitting,
+                destinationId: self.effectiveSubmissionDestinationId
             )
             #endif
         } catch BackendClientError.unauthorized {

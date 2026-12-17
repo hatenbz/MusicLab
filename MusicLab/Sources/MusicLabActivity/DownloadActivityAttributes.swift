@@ -47,6 +47,16 @@ public struct DownloadActivityAttributes: ActivityAttributes {
         public var progress: Double?
         /// Number of active jobs in the queue.
         public var activeCount: Int
+        /// Server name of the job shown, used when retrying a failed job.
+        public var jobName: String?
+        /// Server ID of the job shown, used by the Cancel button.
+        public var jobId: String?
+        /// Original Apple Music URL, used by the Retry button.
+        public var jobUrl: String?
+        /// Artwork URL to carry over when retrying a failed job.
+        public var artworkUrl: String?
+        /// Destination override used when retrying a failed job.
+        public var destinationId: String?
 
         public init(
             phase: Phase,
@@ -54,7 +64,12 @@ public struct DownloadActivityAttributes: ActivityAttributes {
             subtitle: String = "",
             detail: String,
             progress: Double? = nil,
-            activeCount: Int = 1
+            activeCount: Int = 1,
+            jobName: String? = nil,
+            jobId: String? = nil,
+            jobUrl: String? = nil,
+            artworkUrl: String? = nil,
+            destinationId: String? = nil
         ) {
             self.phase = phase
             self.title = title
@@ -62,6 +77,11 @@ public struct DownloadActivityAttributes: ActivityAttributes {
             self.detail = detail
             self.progress = progress
             self.activeCount = activeCount
+            self.jobName = jobName
+            self.jobId = jobId
+            self.jobUrl = jobUrl
+            self.artworkUrl = artworkUrl
+            self.destinationId = destinationId
         }
     }
 

@@ -143,6 +143,11 @@ if ! $SKIP_BUILD; then
     echo "Error: Expected xtool/MusicLab.app was not produced by xtool dev build."
     exit 1
   fi
+
+  echo "→ Generating App Intents metadata..."
+  python3 "$REPO_ROOT/scripts/generate_app_intents_metadata.py" \
+    --build-root "$REPO_ROOT/MusicLab/.build/out/Intermediates.noindex/MusicLab.build" \
+    --app-bundle "$REPO_ROOT/MusicLab/xtool/MusicLab.app"
   
   echo "→ Packaging unsigned IPA..."
   TMP_DIR="$(mktemp -d)"

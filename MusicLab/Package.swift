@@ -25,7 +25,8 @@ let package = Package(
             name: "MusicLabCore"
         ),
         .target(
-            name: "MusicLabActivity"
+            name: "MusicLabActivity",
+            dependencies: ["MusicLabCore"]
         ),
         .target(
             name: "MusicLab",

@@ -1,6 +1,9 @@
 import SwiftUI
 import Combine
 import MusicLabCore
+#if os(iOS)
+import MusicLabActivity
+#endif
 #if canImport(UserNotifications)
 @preconcurrency import UserNotifications
 #endif
@@ -254,6 +257,20 @@ public final class AppState: ObservableObject {
         downloadActivity.onContinuedTaskActivated = { [weak self] in
             guard let self, self.isAppInBackground, self.backgroundPollTask == nil else { return }
             self.startBackgroundPollLoop()
+        }
+        NotificationCenter.default.addObserver(
+            forName: .downloadActivityActionPerformed,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.isAuthenticated else { return }
+                if self.isServerOnline {
+                    await self.refreshJobsFromBackend()
+                } else if self.hasConfiguredServer {
+                    await self.silentReconnectCheck()
+                }
+            }
         }
         #endif
         #if canImport(UserNotifications)

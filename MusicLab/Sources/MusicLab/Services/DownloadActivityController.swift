@@ -16,10 +16,19 @@ final class DownloadActivityController {
     private var flushTask: Task<Void, Never>?
     private var lastUpdate = Date.distantPast
     private var metadata: [String: JobDisplayMetadata] = [:]
+    private var destinationId: String?
     private let continuedTask = DownloadContinuedTaskController()
     private var isSuppressedForContinuedTask = false
+    private var failedLingerTask: Task<Void, Never>?
+    private var failedLingerJobId: String?
+    private var failedLingerState: DownloadActivityAttributes.ContentState?
+    private var failedLingerBackgroundTaskId: UIBackgroundTaskIdentifier = .invalid
     var onContinuedTaskExpired: (() -> Void)?
     var onContinuedTaskActivated: (() -> Void)?
+
+    /// A failed result stays interactive briefly so the Retry button works;
+    /// buttons on an ended Live Activity no longer run actions.
+    private let failedLingerDuration: Duration = .seconds(30)
 
     /// ActivityKit throttles frequent local updates; one per second is plenty
     /// for the app's poll cadence.
@@ -42,13 +51,20 @@ final class DownloadActivityController {
         continuedTask.isActive
     }
 
-    func update(jobs: [Job], metadata: [String: JobDisplayMetadata], isSubmitting: Bool) {
+    func update(
+        jobs: [Job],
+        metadata: [String: JobDisplayMetadata],
+        isSubmitting: Bool,
+        destinationId: String? = nil
+    ) {
         self.metadata = metadata
+        self.destinationId = destinationId
         let active = jobs.filter { $0.state.isActive }
         guard !active.isEmpty else {
             finish(jobs: jobs)
             return
         }
+        cancelFailedLinger()
         let state = makeState(active: active, isSubmitting: isSubmitting)
         desired = state
         continuedTask.update(state: state)
@@ -85,6 +101,7 @@ final class DownloadActivityController {
     func endAll() {
         flushTask?.cancel()
         flushTask = nil
+        cancelFailedLinger()
         continuedTask.finish(state: nil, success: false)
         isSuppressedForContinuedTask = false
         guard let current = activity else {
@@ -103,11 +120,6 @@ final class DownloadActivityController {
     // MARK: - Lifecycle
 
     private func finish(jobs: [Job]) {
-        flushTask?.cancel()
-        flushTask = nil
-        shown = nil
-        desired = nil
-
         let finished = jobs
             .filter { $0.state == .completed || $0.state == .failed }
             .sorted { ($0.finishedAt ?? $0.updatedAt) > ($1.finishedAt ?? $1.updatedAt) }
@@ -118,6 +130,21 @@ final class DownloadActivityController {
             state: finalState,
             success: finalState?.phase != .failed
         )
+
+        if finalState?.phase == .failed,
+           let finalState,
+           let finished,
+           activity != nil,
+           !isSuppressedForContinuedTask {
+            lingerOnFailure(jobId: finished.id, state: finalState)
+            return
+        }
+
+        cancelFailedLinger()
+        flushTask?.cancel()
+        flushTask = nil
+        shown = nil
+        desired = nil
 
         guard let current = activity else { return }
         activity = nil
@@ -131,6 +158,73 @@ final class DownloadActivityController {
                 await current.end(nil, dismissalPolicy: .immediate)
             }
         }
+    }
+
+    // MARK: - Failed-state Retry window
+
+    private func lingerOnFailure(jobId: String, state: DownloadActivityAttributes.ContentState) {
+        if failedLingerJobId == jobId,
+           failedLingerState == state,
+           failedLingerTask != nil {
+            desired = state
+            return
+        }
+
+        cancelFailedLingerTimer()
+        failedLingerJobId = jobId
+        failedLingerState = state
+        flushTask?.cancel()
+        flushTask = nil
+        desired = state
+        lastUpdate = .distantPast
+        scheduleFlush()
+
+        let holderId = UIApplication.shared.beginBackgroundTask(withName: "MusicLabFailedLinger") { [weak self] in
+            Task { @MainActor [weak self] in
+                await self?.endFailedLinger(jobId: jobId)
+            }
+        }
+        failedLingerBackgroundTaskId = holderId
+
+        failedLingerTask = Task { [weak self] in
+            guard let self else { return }
+            try? await Task.sleep(for: self.failedLingerDuration)
+            guard !Task.isCancelled else { return }
+            await self.endFailedLinger(jobId: jobId)
+        }
+    }
+
+    private func endFailedLinger(jobId: String) async {
+        guard failedLingerJobId == jobId else { return }
+        let state = failedLingerState
+        cancelFailedLinger()
+        desired = nil
+        shown = nil
+        guard let current = activity else { return }
+        activity = nil
+        if let state {
+            await current.end(
+                ActivityContent(state: state, staleDate: nil),
+                dismissalPolicy: .immediate
+            )
+        } else {
+            await current.end(nil, dismissalPolicy: .immediate)
+        }
+    }
+
+    private func cancelFailedLingerTimer() {
+        failedLingerTask?.cancel()
+        failedLingerTask = nil
+        if failedLingerBackgroundTaskId != .invalid {
+            UIApplication.shared.endBackgroundTask(failedLingerBackgroundTaskId)
+            failedLingerBackgroundTaskId = .invalid
+        }
+    }
+
+    private func cancelFailedLinger() {
+        cancelFailedLingerTimer()
+        failedLingerJobId = nil
+        failedLingerState = nil
     }
 
     private func scheduleFlush() {
@@ -149,13 +243,20 @@ final class DownloadActivityController {
         guard !isSuppressedForContinuedTask else { return }
         guard let desired, desired != shown else { return }
 
-        if let activity {
+        if let activity, activity.activityState == .active {
             await activity.update(ActivityContent(state: desired, staleDate: nil))
             shown = desired
             lastUpdate = .now
         } else {
-            // Clear a leftover activity from a crash or force quit.
-            for old in Activity<DownloadActivityAttributes>.activities {
+            if let ended = activity {
+                activity = nil
+                shown = nil
+                await ended.end(nil, dismissalPolicy: .immediate)
+            }
+            // Clear a leftover activity from a crash, force quit, or an intent
+            // that dismissed it.
+            for old in Activity<DownloadActivityAttributes>.activities
+                where old.activityState == .active {
                 await old.end(nil, dismissalPolicy: .immediate)
             }
             guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
@@ -221,7 +322,12 @@ final class DownloadActivityController {
             subtitle: display.subtitle ?? "",
             detail: parts.joined(separator: " · "),
             progress: progress,
-            activeCount: active.count
+            activeCount: active.count,
+            jobName: primary.name,
+            jobId: primary.id,
+            jobUrl: primary.url,
+            artworkUrl: nonEmpty(primary.artworkUrl) ?? nonEmpty(metadata[primary.id]?.artworkUrl),
+            destinationId: destinationId
         )
     }
 
@@ -245,7 +351,12 @@ final class DownloadActivityController {
             subtitle: display.subtitle ?? "",
             detail: detail,
             progress: phase == .completed ? 1 : nil,
-            activeCount: 0
+            activeCount: 0,
+            jobName: job.name,
+            jobId: job.id,
+            jobUrl: job.url,
+            artworkUrl: nonEmpty(job.artworkUrl) ?? nonEmpty(metadata[job.id]?.artworkUrl),
+            destinationId: destinationId
         )
     }
 
