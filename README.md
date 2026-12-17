@@ -197,6 +197,20 @@ cp -R xtool/MusicLab.app /tmp/payload/Payload/
 (cd /tmp/payload && zip -r MusicLab.ipa Payload)
 ```
 
+---
+
+## Roadmap
+
+Auto-synced from my Todoist **MusicLab** project (updated daily). To change it, edit the project in Todoist — don't edit this block by hand.
+
+<!-- roadmap:start -->
+<!-- Auto-generated from Todoist by scripts/sync-roadmap.mjs — do not edit manually. -->
+
+_No open items._
+<!-- roadmap:end -->
+
+---
+
 ## License
 
 Licensed under the [PolyForm Noncommercial License 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0).
