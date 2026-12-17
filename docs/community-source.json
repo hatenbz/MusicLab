@@ -11,12 +11,20 @@
       "localizedDescription": "A native iOS client and self-hosted backend pipeline to download songs, albums, and playlists from Apple Music straight into your music library with a single tap from the iOS Share Sheet.\n\nFeatures:\n\u2022 30-Second Song & Track Previews with circular progress rings & floating mini-player\n\u2022 Multi-User Login, Isolated Queues, Profile Pictures & Admin-Only Destination Control\n\u2022 Live Apple Music Search & URL Import with preserved query/filter state\n\u2022 Individual Track Browsing & Single-Track Downloads on Albums and Playlists\n\u2022 Full Playlist Track Pagination (>100 tracks + personal MusicKit library playlists)\n\u2022 Real-Time Download Tracking (Speed MB/s, ETA, Progress)\n\u2022 Reliable Notifications (foreground banners, active background polling, and relaunch catch-up)\n\u2022 Persistent Queue Management (server-synced Clear Done & swipe-to-dismiss)\n\u2022 Artist Discography Downloads with artist artwork & Dev Mode logs\n\u2022 Live SwiftUI Accent Themes without resetting search or navigation",
       "iconURL": "https://raw.githubusercontent.com/ihatenosebleedz/MusicLab/master/docs/assets/AppIcon-Rounded.png",
       "tintColor": "#FA2D4B",
-      "version": "1.3.7",
+      "version": "1.3.8",
       "versionDate": "2026-12-17",
-      "versionDescription": "Seekable previews and page-scoped mini player",
-      "downloadURL": "https://github.com/ihatenosebleedz/MusicLab/releases/download/v1.3.7/MusicLab.ipa",
-      "size": 1989956,
+      "versionDescription": "Fix page-scoped mini player",
+      "downloadURL": "https://github.com/ihatenosebleedz/MusicLab/releases/download/v1.3.8/MusicLab.ipa",
+      "size": 2000577,
       "versions": [
+        {
+          "version": "1.3.8",
+          "date": "2026-12-17",
+          "localizedDescription": "Fix page-scoped mini player",
+          "downloadURL": "https://github.com/ihatenosebleedz/MusicLab/releases/download/v1.3.8/MusicLab.ipa",
+          "size": 2000577,
+          "minOSVersion": "26.0"
+        },
         {
           "version": "1.3.7",
           "date": "2026-12-17",
