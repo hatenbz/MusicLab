@@ -13,6 +13,7 @@ Import Apple Music tracks, albums, and playlists into a Navidrome library.
   <a href="#2-install-the-ios-app"><img src="https://img.shields.io/badge/iOS-26.0%2B-FA2D4B?logo=apple" alt="iOS 26+"></a>
   <a href="#1-set-up-the-backend"><img src="https://img.shields.io/badge/Backend-Node.js_22%2B-339933?logo=node.js" alt="Node.js 22+"></a>
   <a href="#1-set-up-the-backend"><img src="https://img.shields.io/badge/Server-Navidrome_Ready-00A4DC?logo=airplay" alt="Navidrome"></a>
+  <a href="#roadmap"><img src="https://img.shields.io/badge/Roadmap-Todoist-E44332?logo=todoist&logoColor=white" alt="Roadmap"></a>
 </p>
 
 <p align="center">
@@ -26,6 +27,24 @@ MusicLab consists of an iOS app and a Node.js backend.
 The iOS app handles browsing, imports, and download monitoring. The backend processes imports and writes the resulting files to a configured music library.
 
 Apple Music links can be shared directly with MusicLab through an iOS Shortcut.
+
+## Roadmap
+
+What I'm working on next — synced from Todoist and updated daily. Edit the Todoist project to change this list.
+
+<!-- roadmap:start -->
+<!-- Auto-generated from Todoist by scripts/sync-roadmap.mjs — do not edit manually. -->
+
+### to do
+- [ ] Make the preview mini player Liquid Glass
+- [ ] Only show the mini player after leaving the previewed song's page
+- [ ] Requeue waiting jobs after a server restart
+- [ ] Stop same-named playlists overwriting each other
+- [ ] Stop overlapping jobs writing the same file at once
+- [ ] Make tests create their own temp token
+- [ ] fix red text in settings when theme is selected
+- [ ] add roadmap to github
+<!-- roadmap:end -->
 
 ## Requirements
 
@@ -196,26 +215,6 @@ mkdir -p /tmp/payload/Payload
 cp -R xtool/MusicLab.app /tmp/payload/Payload/
 (cd /tmp/payload && zip -r MusicLab.ipa Payload)
 ```
-
----
-
-## Roadmap
-
-Auto-synced from my Todoist **MusicLab** project (updated daily). To change it, edit the project in Todoist — don't edit this block by hand.
-
-<!-- roadmap:start -->
-<!-- Auto-generated from Todoist by scripts/sync-roadmap.mjs — do not edit manually. -->
-
-### to do
-- Make the preview mini player Liquid Glass
-- Only show the mini player after leaving the previewed song's page
-- Requeue waiting jobs after a server restart
-- Stop same-named playlists overwriting each other
-- Stop overlapping jobs writing the same file at once
-- Make tests create their own temp token
-- fix red text in settings when theme is selected
-- add roadmap to github
-<!-- roadmap:end -->
 
 ---
 

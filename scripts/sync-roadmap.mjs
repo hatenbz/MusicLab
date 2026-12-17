@@ -46,7 +46,7 @@ export function renderRoadmap({ sections = [], tasks = [] }) {
   const renderTask = (task, depth) => {
     const content = cleanText(task.content);
     if (!content) return;
-    lines.push(`${'  '.repeat(depth)}- ${content}`);
+    lines.push(`${'  '.repeat(depth)}- [ ] ${content}`);
     for (const child of childrenByParent.get(task.id) ?? []) {
       renderTask(child, depth + 1);
     }
