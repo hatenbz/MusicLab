@@ -39,16 +39,6 @@ public struct ItemDetailView: View {
         .task {
             await loadTracksIfNeeded()
         }
-        .onAppear {
-            if item.type == .song {
-                previewPlayer.setSongPageVisible(item.id, true)
-            }
-        }
-        .onDisappear {
-            if item.type == .song {
-                previewPlayer.setSongPageVisible(item.id, false)
-            }
-        }
     }
 
     @ViewBuilder

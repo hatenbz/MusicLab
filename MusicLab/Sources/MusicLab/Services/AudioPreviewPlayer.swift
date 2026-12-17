@@ -36,8 +36,19 @@ public final class AudioPreviewPlayer: ObservableObject {
     @Published public private(set) var currentTime: TimeInterval = 0
     @Published public private(set) var duration: TimeInterval = 30
     @Published public var lastErrorMessage: String? = nil
-    /// Song detail pages currently on screen, keyed by catalog item id.
-    @Published public private(set) var visibleSongPageIds: Set<String> = []
+    /// Current song-detail page in the Search tab, if any.
+    @Published public private(set) var visibleSongPageId: String? = nil
+    /// Whether the Search tab is showing its root results list.
+    @Published public private(set) var isSearchRootVisible: Bool = false
+
+    public func updateSearchVisibility(isRoot: Bool, songPageId: String?) {
+        if isSearchRootVisible != isRoot {
+            isSearchRootVisible = isRoot
+        }
+        if visibleSongPageId != songPageId {
+            visibleSongPageId = songPageId
+        }
+    }
 
     #if canImport(AVFoundation) && !os(Linux)
     private var player: AVPlayer?
@@ -105,18 +116,6 @@ public final class AudioPreviewPlayer: ObservableObject {
             isPlaying = true
         }
         #endif
-    }
-
-    public func setSongPageVisible(_ songId: String, _ visible: Bool) {
-        if visible {
-            visibleSongPageIds.insert(songId)
-        } else {
-            visibleSongPageIds.remove(songId)
-        }
-    }
-
-    public func isSongPageVisible(_ songId: String) -> Bool {
-        visibleSongPageIds.contains(songId)
     }
 
     /// Jump to a normalized position (0...1) in the current preview.

@@ -1,14 +1,29 @@
 import SwiftUI
 import MusicLabCore
 
+private enum SearchDestination: Hashable {
+    case item(CatalogItem)
+    case artist(id: String, name: String, artworkUrl: String?)
+}
+
 public struct SearchView: View {
     @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var previewPlayer: AudioPreviewPlayer
     @Environment(\.accentOption) private var accentOption
     /// Set while applying a deep-linked term so the field's own `onChange`
     /// doesn't schedule a duplicate (debounced) search.
     @State private var suppressQuerySearch = false
+    @State private var path: [SearchDestination] = []
 
     public init() {}
+
+    private func updatePreviewVisibility(for path: [SearchDestination]) {
+        var songPageId: String? = nil
+        if case .item(let item) = path.last, item.type == .song {
+            songPageId = item.id
+        }
+        previewPlayer.updateSearchVisibility(isRoot: path.isEmpty, songPageId: songPageId)
+    }
 
     private var displayedResults: [CatalogItem] {
         var results = appState.searchResults
@@ -61,11 +76,22 @@ public struct SearchView: View {
     }
 
     public var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             VStack(spacing: 0) {
                 searchBar
                 filterPicker
                 contentArea
+            }
+            .navigationDestination(for: SearchDestination.self) { destination in
+                switch destination {
+                case .item(let item):
+                    ItemDetailView(item: item)
+                case .artist(let id, let name, let artworkUrl):
+                    ArtistDetailView(artistId: id, artistName: name, artworkUrl: artworkUrl)
+                }
+            }
+            .onChange(of: path) { _, newPath in
+                updatePreviewVisibility(for: newPath)
             }
             .onChange(of: appState.searchQuery) { _, newValue in
                 if suppressQuerySearch {
@@ -83,6 +109,7 @@ public struct SearchView: View {
             }
             .onAppear {
                 consumePendingSearchIfNeeded()
+                updatePreviewVisibility(for: path)
             }
             .navigationTitle("Download")
             .toolbar {
@@ -249,11 +276,11 @@ public struct SearchView: View {
                 
                 ForEach(displayedResults) { item in
                     if item.type == .artist {
-                        NavigationLink(destination: ArtistDetailView(artistId: item.id, artistName: item.title, artworkUrl: item.artworkUrl)) {
+                        NavigationLink(value: SearchDestination.artist(id: item.id, name: item.title, artworkUrl: item.artworkUrl)) {
                             SearchResultRow(item: item)
                         }
                     } else {
-                        NavigationLink(destination: ItemDetailView(item: item)) {
+                        NavigationLink(value: SearchDestination.item(item)) {
                             SearchResultRow(item: item)
                         }
                     }
