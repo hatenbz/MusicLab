@@ -6,6 +6,7 @@ public struct ArtistDetailView: View {
     public let artistName: String
     public let artworkUrl: String?
     @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var previewPlayer: AudioPreviewPlayer
     @Environment(\.accentOption) private var accentOption
     @State private var albums: [CatalogItem] = []
     @State private var resolvedArtworkUrl: String? = nil
@@ -195,6 +196,10 @@ public struct ArtistDetailView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("This queues \(albums.count) albums by \(artistName). Depending on how much that is, it might take a while to download and convert.")
+        }
+        .onAppear {
+            // Returning to the artist page is browsing away from any preview.
+            previewPlayer.stop()
         }
         .task {
             await loadArtistAlbums()
