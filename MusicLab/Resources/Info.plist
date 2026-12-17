@@ -165,7 +165,7 @@
 	<key>CFBundleIdentifier</key>
 	<string>com.nbz.MusicLab</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.3.8</string>
+	<string>1.3.9</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -180,7 +180,7 @@
 		</dict>
 	</array>
 	<key>CFBundleVersion</key>
-	<string>12</string>
+	<string>13</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsArbitraryLoads</key>
