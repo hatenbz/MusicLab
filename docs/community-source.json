@@ -11,12 +11,20 @@
       "localizedDescription": "A native iOS client and self-hosted backend pipeline to download songs, albums, and playlists from Apple Music straight into your music library with a single tap from the iOS Share Sheet.\n\nFeatures:\n\u2022 30-Second Song & Track Previews with circular progress rings & floating mini-player\n\u2022 Multi-User Login, Isolated Queues, Profile Pictures & Admin-Only Destination Control\n\u2022 Live Apple Music Search & URL Import with preserved query/filter state\n\u2022 Individual Track Browsing & Single-Track Downloads on Albums and Playlists\n\u2022 Full Playlist Track Pagination (>100 tracks + personal MusicKit library playlists)\n\u2022 Real-Time Download Tracking (Speed MB/s, ETA, Progress)\n\u2022 Reliable Notifications (foreground banners, active background polling, and relaunch catch-up)\n\u2022 Persistent Queue Management (server-synced Clear Done & swipe-to-dismiss)\n\u2022 Artist Discography Downloads with artist artwork & Dev Mode logs\n\u2022 Live SwiftUI Accent Themes without resetting search or navigation",
       "iconURL": "https://raw.githubusercontent.com/ihatenosebleedz/MusicLab/master/docs/assets/AppIcon-Rounded.png",
       "tintColor": "#FA2D4B",
-      "version": "1.4.0",
+      "version": "1.4.1",
       "versionDate": "2026-12-17",
-      "versionDescription": "Remove mini player; stop preview when navigating away",
-      "downloadURL": "https://github.com/ihatenosebleedz/MusicLab/releases/download/v1.4.0/MusicLab.ipa",
-      "size": 1956678,
+      "versionDescription": "Stop preview when returning to artist page",
+      "downloadURL": "https://github.com/ihatenosebleedz/MusicLab/releases/download/v1.4.1/MusicLab.ipa",
+      "size": 1959855,
       "versions": [
+        {
+          "version": "1.4.1",
+          "date": "2026-12-17",
+          "localizedDescription": "Stop preview when returning to artist page",
+          "downloadURL": "https://github.com/ihatenosebleedz/MusicLab/releases/download/v1.4.1/MusicLab.ipa",
+          "size": 1959855,
+          "minOSVersion": "26.0"
+        },
         {
           "version": "1.4.0",
           "date": "2026-12-17",
