@@ -525,16 +525,29 @@ async function runJob(jobId, amdlBin, amdlCwd) {
 }
 
 /**
- * Handle recovery on server restart
+ * Handle recovery on server restart: any job that was still waiting or in
+ * progress when the server stopped (queued, resolving, downloading, etc.) is
+ * reset to `queued` and put back on the runner instead of being failed.
+ * Returns the ids that were requeued.
  */
-export function recoverActiveJobs() {
+export function recoverActiveJobs(amdlBin = config.amdl.bin, amdlCwd = config.amdl.cwd) {
   const activeJobs = getActiveJobs();
+  const requeued = [];
   for (const job of activeJobs) {
     updateJob(job.id, {
-      state: 'failed',
-      stage: 'failed',
-      progress_hint: 'Process interrupted by server restart',
-      finished_at: new Date().toISOString()
+      state: 'queued',
+      stage: 'queued',
+      progress_hint: 'Requeued after server restart',
+      progress_percent: 0,
+      progress_completed: 0,
+      eta_seconds: 0,
+      speed_text: ''
     });
+    enqueueJob(job.id, amdlBin, amdlCwd);
+    requeued.push(job.id);
   }
+  if (requeued.length > 0) {
+    console.log(`[jobRunner] Requeued ${requeued.length} job(s) after server restart`);
+  }
+  return requeued;
 }
