@@ -39,6 +39,16 @@ public struct ItemDetailView: View {
         .task {
             await loadTracksIfNeeded()
         }
+        .onAppear {
+            if item.type == .song {
+                previewPlayer.setSongPageVisible(item.id, true)
+            }
+        }
+        .onDisappear {
+            if item.type == .song {
+                previewPlayer.setSongPageVisible(item.id, false)
+            }
+        }
     }
 
     @ViewBuilder
@@ -148,16 +158,16 @@ public struct ItemDetailView: View {
         let isPlaying = previewPlayer.isPlaying(id: displayItem.id)
         let isLoading = previewPlayer.isLoading(id: displayItem.id)
 
-        Button {
-            previewPlayer.togglePlay(
-                id: displayItem.id,
-                title: displayItem.title,
-                artistName: displayItem.artistName,
-                artworkUrl: displayItem.artworkUrl,
-                previewUrlString: previewUrl
-            )
-        } label: {
-            VStack(spacing: Spacing.xs) {
+        VStack(spacing: Spacing.sm) {
+            Button {
+                previewPlayer.togglePlay(
+                    id: displayItem.id,
+                    title: displayItem.title,
+                    artistName: displayItem.artistName,
+                    artworkUrl: displayItem.artworkUrl,
+                    previewUrlString: previewUrl
+                )
+            } label: {
                 HStack(spacing: Spacing.sm) {
                     if isLoading {
                         ProgressView()
@@ -171,25 +181,28 @@ public struct ItemDetailView: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(accentOption.color)
                 .frame(maxWidth: .infinity)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(
+                isPlaying
+                    ? "Pause preview of \(displayItem.title)"
+                    : "Play 30-second preview of \(displayItem.title)"
+            )
 
-                if isCurrent {
-                    ProgressView(value: previewPlayer.progress)
-                        .tint(accentOption.color)
+            if isCurrent {
+                PreviewScrubber(progress: previewPlayer.progress) { value in
+                    previewPlayer.seek(toProgress: value)
                 }
             }
-            .padding(.vertical, Spacing.md)
-            .padding(.horizontal, Spacing.lg)
-            .tintedGlass(
-                accentOption.color.opacity(0.12),
-                in: RoundedRectangle(cornerRadius: CornerRadius.md, style: .continuous)
-            )
         }
-        .padding(.horizontal)
-        .accessibilityLabel(
-            isPlaying
-                ? "Pause preview of \(displayItem.title)"
-                : "Play 30-second preview of \(displayItem.title)"
+        .padding(.vertical, Spacing.md)
+        .padding(.horizontal, Spacing.lg)
+        .tintedGlass(
+            accentOption.color.opacity(0.12),
+            in: RoundedRectangle(cornerRadius: CornerRadius.md, style: .continuous)
         )
+        .padding(.horizontal)
     }
 
     @ViewBuilder

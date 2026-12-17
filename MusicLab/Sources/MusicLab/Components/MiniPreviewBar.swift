@@ -78,17 +78,11 @@ public struct MiniPreviewBar: View {
             .padding(.horizontal, Spacing.md)
             .padding(.vertical, Spacing.sm)
 
-            GeometryReader { proxy in
-                ZStack(alignment: .leading) {
-                    Rectangle()
-                        .fill(Color.primary.opacity(0.12))
-                    Rectangle()
-                        .fill(accentOption.color)
-                        .frame(width: proxy.size.width * min(max(previewPlayer.progress, 0), 1))
-                        .animation(.linear(duration: 0.15), value: previewPlayer.progress)
-                }
+            PreviewScrubber(progress: previewPlayer.progress) { value in
+                previewPlayer.seek(toProgress: value)
             }
-            .frame(height: 3)
+            .padding(.horizontal, Spacing.md)
+            .padding(.bottom, Spacing.xs)
         }
         .clipShape(RoundedRectangle(cornerRadius: CornerRadius.lg, style: .continuous))
         .glassEffect(in: RoundedRectangle(cornerRadius: CornerRadius.lg, style: .continuous))

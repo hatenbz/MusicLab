@@ -53,13 +53,14 @@ public struct ContentView: View {
                     .accessibilityAddTraits(.isStaticText)
                 }
 
-                if let track = previewPlayer.currentTrack {
+                if shouldShowMiniPreview, let track = previewPlayer.currentTrack {
                     MiniPreviewBar(track: track)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
             .padding(.bottom, 58)
             .animation(.spring(response: 0.32, dampingFraction: 0.85), value: previewPlayer.currentTrack)
+            .animation(.spring(response: 0.32, dampingFraction: 0.85), value: shouldShowMiniPreview)
         }
         .sheet(item: $appState.artistPromptItem) { artist in
             NavigationStack {
@@ -90,6 +91,15 @@ public struct ContentView: View {
             case .info: return .impact(weight: .light)
             }
         }
+    }
+
+    /// Hide the floating mini player while the previewed song's own detail
+    /// page is on screen; the inline preview control already lives there.
+    private var shouldShowMiniPreview: Bool {
+        guard let track = previewPlayer.currentTrack else { return false }
+        let onPreviewedSongPage = appState.selectedTab == .search
+            && previewPlayer.isSongPageVisible(track.id)
+        return !onPreviewedSongPage
     }
 
     private var toastIcon: String {

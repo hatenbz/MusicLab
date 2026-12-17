@@ -36,6 +36,8 @@ public final class AudioPreviewPlayer: ObservableObject {
     @Published public private(set) var currentTime: TimeInterval = 0
     @Published public private(set) var duration: TimeInterval = 30
     @Published public var lastErrorMessage: String? = nil
+    /// Song detail pages currently on screen, keyed by catalog item id.
+    @Published public private(set) var visibleSongPageIds: Set<String> = []
 
     #if canImport(AVFoundation) && !os(Linux)
     private var player: AVPlayer?
@@ -43,6 +45,8 @@ public final class AudioPreviewPlayer: ObservableObject {
     private var endObserver: NSObjectProtocol?
     private var failedObserver: NSObjectProtocol?
     private var statusObservation: NSKeyValueObservation?
+    private var isSeeking: Bool = false
+    private var seekGeneration: Int = 0
     #endif
 
     public init() {}
@@ -95,12 +99,50 @@ public final class AudioPreviewPlayer: ObservableObject {
         } else {
             configureAudioSession(active: true)
             if progress >= 0.99 {
-                player.seek(to: .zero)
-                currentTime = 0
-                progress = 0
+                seek(toTime: 0)
             }
             player.play()
             isPlaying = true
+        }
+        #endif
+    }
+
+    public func setSongPageVisible(_ songId: String, _ visible: Bool) {
+        if visible {
+            visibleSongPageIds.insert(songId)
+        } else {
+            visibleSongPageIds.remove(songId)
+        }
+    }
+
+    public func isSongPageVisible(_ songId: String) -> Bool {
+        visibleSongPageIds.contains(songId)
+    }
+
+    /// Jump to a normalized position (0...1) in the current preview.
+    public func seek(toProgress newProgress: Double) {
+        let clamped = min(max(newProgress, 0), 1)
+        let total = duration > 0 ? duration : 30
+        seek(toTime: clamped * total)
+    }
+
+    /// Jump to an absolute time in seconds within the current preview.
+    public func seek(toTime time: TimeInterval) {
+        let total = duration > 0 ? duration : 30
+        let clamped = min(max(time, 0), total)
+        currentTime = clamped
+        progress = total > 0 ? min(max(clamped / total, 0), 1) : 0
+        #if canImport(AVFoundation) && !os(Linux)
+        guard let player else { return }
+        seekGeneration += 1
+        let generation = seekGeneration
+        isSeeking = true
+        let target = CMTime(seconds: clamped, preferredTimescale: 600)
+        player.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.seekGeneration == generation else { return }
+                self.isSeeking = false
+            }
         }
         #endif
     }
@@ -110,6 +152,8 @@ public final class AudioPreviewPlayer: ObservableObject {
         cleanupObservers()
         player?.pause()
         player = nil
+        isSeeking = false
+        seekGeneration += 1
         configureAudioSession(active: false)
         #endif
         currentTrack = nil
@@ -133,6 +177,8 @@ public final class AudioPreviewPlayer: ObservableObject {
         progress = 0
         currentTime = 0
         duration = 30
+        isSeeking = false
+        seekGeneration += 1
 
         configureAudioSession(active: true)
 
@@ -166,6 +212,7 @@ public final class AudioPreviewPlayer: ObservableObject {
             let elapsed = CMTimeGetSeconds(cmTime)
             Task { @MainActor [weak self] in
                 guard let self, self.currentTrack?.id == activeTrackId else { return }
+                guard !self.isSeeking else { return }
                 guard elapsed.isFinite && elapsed >= 0 else { return }
                 if elapsed > 0.02 {
                     self.isLoading = false
