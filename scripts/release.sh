@@ -89,10 +89,16 @@ if ! command -v swift &>/dev/null; then
 fi
 
 # xtool ships the libxml2 that the system Swift toolchain lacks on some distros.
+# Only pass it to xtool: exporting it globally would make git use xtool's
+# bundled libcurl instead of the system one.
 XT_LIB="$HOME/.local/share/xtool/squashfs-root/usr/lib"
-if [[ -d "$XT_LIB" && ":$LD_LIBRARY_PATH:" != *":$XT_LIB:"* ]]; then
-  export LD_LIBRARY_PATH="$XT_LIB${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-fi
+xtool_build() {
+  if [[ -d "$XT_LIB" ]]; then
+    LD_LIBRARY_PATH="$XT_LIB${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" xtool dev build
+  else
+    xtool dev build
+  fi
+}
 
 # Verify prerequisites
 for cmd in git gh zip stat python3; do
@@ -130,7 +136,7 @@ if ! $SKIP_BUILD; then
 
   echo "→ Building app bundle using xtool..."
   cd "$REPO_ROOT/MusicLab"
-  xtool dev build
+  xtool_build
   
   if [[ ! -d "xtool/MusicLab.app" ]]; then
     echo "Error: Expected xtool/MusicLab.app was not produced by xtool dev build."
