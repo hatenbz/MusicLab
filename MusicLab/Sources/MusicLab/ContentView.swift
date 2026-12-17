@@ -52,15 +52,8 @@ public struct ContentView: View {
                     }
                     .accessibilityAddTraits(.isStaticText)
                 }
-
-                if shouldShowMiniPreview, let track = previewPlayer.currentTrack {
-                    MiniPreviewBar(track: track)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
             }
             .padding(.bottom, 58)
-            .animation(.spring(response: 0.32, dampingFraction: 0.85), value: previewPlayer.currentTrack)
-            .animation(.spring(response: 0.32, dampingFraction: 0.85), value: shouldShowMiniPreview)
         }
         .sheet(item: $appState.artistPromptItem) { artist in
             NavigationStack {
@@ -77,6 +70,15 @@ public struct ContentView: View {
             .environment(\.accentOption, accentOption)
             .tint(accentOption.color)
         }
+        .onChange(of: appState.selectedTab) { _, _ in
+            // Leaving the tab is browsing away from the preview: stop it.
+            previewPlayer.stop()
+        }
+        .onChange(of: appState.artistPromptItem) { _, newValue in
+            if newValue == nil {
+                previewPlayer.stop()
+            }
+        }
         .onChange(of: previewPlayer.lastErrorMessage) { _, message in
             if let message {
                 appState.showToast(message, kind: .error)
@@ -91,15 +93,6 @@ public struct ContentView: View {
             case .info: return .impact(weight: .light)
             }
         }
-    }
-
-    /// Hide the floating mini player while the detail page the preview was
-    /// started from is still on screen; it appears once you leave that page.
-    private var shouldShowMiniPreview: Bool {
-        guard previewPlayer.currentTrack != nil else { return false }
-        guard appState.selectedTab == .search,
-              let origin = previewPlayer.previewOriginPageId else { return true }
-        return previewPlayer.visibleDetailPageId != origin
     }
 
     private var toastIcon: String {

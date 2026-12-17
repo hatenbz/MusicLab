@@ -17,19 +17,6 @@ public struct SearchView: View {
 
     public init() {}
 
-    private func updatePreviewVisibility(for path: [SearchDestination]) {
-        let pageId: String?
-        switch path.last {
-        case .item(let item):
-            pageId = "\(item.type.rawValue):\(item.id)"
-        case .artist(let id, _, _):
-            pageId = "artist:\(id)"
-        case nil:
-            pageId = nil
-        }
-        previewPlayer.updateVisibleDetailPage(pageId)
-    }
-
     private var displayedResults: [CatalogItem] {
         var results = appState.searchResults
         if let filter = appState.selectedCatalogFilter {
@@ -95,8 +82,9 @@ public struct SearchView: View {
                     ArtistDetailView(artistId: id, artistName: name, artworkUrl: artworkUrl)
                 }
             }
-            .onChange(of: path) { _, newPath in
-                updatePreviewVisibility(for: newPath)
+            .onChange(of: path) { _, _ in
+                // Navigating away from the current page stops any preview.
+                previewPlayer.stop()
             }
             .onChange(of: appState.searchQuery) { _, newValue in
                 if suppressQuerySearch {
@@ -114,7 +102,6 @@ public struct SearchView: View {
             }
             .onAppear {
                 consumePendingSearchIfNeeded()
-                updatePreviewVisibility(for: path)
             }
             .navigationTitle("Download")
             .toolbar {
