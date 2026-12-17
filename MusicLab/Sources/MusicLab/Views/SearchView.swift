@@ -18,11 +18,16 @@ public struct SearchView: View {
     public init() {}
 
     private func updatePreviewVisibility(for path: [SearchDestination]) {
-        var songPageId: String? = nil
-        if case .item(let item) = path.last, item.type == .song {
-            songPageId = item.id
+        let pageId: String?
+        switch path.last {
+        case .item(let item):
+            pageId = "\(item.type.rawValue):\(item.id)"
+        case .artist(let id, _, _):
+            pageId = "artist:\(id)"
+        case nil:
+            pageId = nil
         }
-        previewPlayer.updateVisibleSongPage(songPageId)
+        previewPlayer.updateVisibleDetailPage(pageId)
     }
 
     private var displayedResults: [CatalogItem] {

@@ -36,12 +36,15 @@ public final class AudioPreviewPlayer: ObservableObject {
     @Published public private(set) var currentTime: TimeInterval = 0
     @Published public private(set) var duration: TimeInterval = 30
     @Published public var lastErrorMessage: String? = nil
-    /// Current song-detail page in the Search tab, if any.
-    @Published public private(set) var visibleSongPageId: String? = nil
+    /// Detail page currently on screen in the Search tab (song, album, playlist, artist).
+    @Published public private(set) var visibleDetailPageId: String? = nil
+    /// Detail page the active preview was started from; the mini player stays
+    /// hidden until the user leaves this page.
+    @Published public private(set) var previewOriginPageId: String? = nil
 
-    public func updateVisibleSongPage(_ songId: String?) {
-        if visibleSongPageId != songId {
-            visibleSongPageId = songId
+    public func updateVisibleDetailPage(_ pageId: String?) {
+        if visibleDetailPageId != pageId {
+            visibleDetailPageId = pageId
         }
     }
 
@@ -151,6 +154,7 @@ public final class AudioPreviewPlayer: ObservableObject {
         configureAudioSession(active: false)
         #endif
         currentTrack = nil
+        previewOriginPageId = nil
         isPlaying = false
         isLoading = false
         progress = 0
@@ -166,6 +170,7 @@ public final class AudioPreviewPlayer: ObservableObject {
 
         lastErrorMessage = nil
         currentTrack = track
+        previewOriginPageId = visibleDetailPageId
         isLoading = true
         isPlaying = true
         progress = 0
