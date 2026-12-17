@@ -22,7 +22,7 @@ public struct SearchView: View {
         if case .item(let item) = path.last, item.type == .song {
             songPageId = item.id
         }
-        previewPlayer.updateSearchVisibility(isRoot: path.isEmpty, songPageId: songPageId)
+        previewPlayer.updateVisibleSongPage(songPageId)
     }
 
     private var displayedResults: [CatalogItem] {

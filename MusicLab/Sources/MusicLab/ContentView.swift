@@ -93,14 +93,14 @@ public struct ContentView: View {
         }
     }
 
-    /// Hide the floating mini player on the Search tab's results list and on
-    /// the previewed song's own detail page; the inline preview control there
-    /// already shows playback. It appears once you leave those pages.
+    /// Hide the floating mini player only while the previewed song's own
+    /// detail page is on screen; the inline preview control there already
+    /// shows playback. It appears as soon as you leave that page.
     private var shouldShowMiniPreview: Bool {
         guard let track = previewPlayer.currentTrack else { return false }
-        guard appState.selectedTab == .search else { return true }
-        if previewPlayer.isSearchRootVisible { return false }
-        return previewPlayer.visibleSongPageId != track.id
+        let onPreviewedSongPage = appState.selectedTab == .search
+            && previewPlayer.visibleSongPageId == track.id
+        return !onPreviewedSongPage
     }
 
     private var toastIcon: String {

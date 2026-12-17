@@ -38,15 +38,10 @@ public final class AudioPreviewPlayer: ObservableObject {
     @Published public var lastErrorMessage: String? = nil
     /// Current song-detail page in the Search tab, if any.
     @Published public private(set) var visibleSongPageId: String? = nil
-    /// Whether the Search tab is showing its root results list.
-    @Published public private(set) var isSearchRootVisible: Bool = false
 
-    public func updateSearchVisibility(isRoot: Bool, songPageId: String?) {
-        if isSearchRootVisible != isRoot {
-            isSearchRootVisible = isRoot
-        }
-        if visibleSongPageId != songPageId {
-            visibleSongPageId = songPageId
+    public func updateVisibleSongPage(_ songId: String?) {
+        if visibleSongPageId != songId {
+            visibleSongPageId = songId
         }
     }
 
