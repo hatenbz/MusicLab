@@ -2,7 +2,10 @@ name: roadmap
 
 on:
   schedule:
-    - cron: "17 6 * * *"
+    # Every 15 minutes, offset off the top of the hour to reduce scheduler delay.
+    - cron: "7,22,37,52 * * * *"
+  repository_dispatch:
+    types: [todoist-update]
   workflow_dispatch:
 
 permissions:

@@ -30,7 +30,7 @@ Apple Music links can be shared directly with MusicLab through an iOS Shortcut.
 
 ## Roadmap
 
-What I'm working on next — synced from Todoist and updated daily. Edit the Todoist project to change this list.
+What I'm working on next — synced from Todoist automatically. Edit the Todoist project to change this list.
 
 <!-- roadmap:start -->
 <!-- Auto-generated from Todoist by scripts/sync-roadmap.mjs — do not edit manually. -->
