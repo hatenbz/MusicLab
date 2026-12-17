@@ -74,7 +74,7 @@ public struct ContentView: View {
             // Leaving the tab is browsing away from the preview: stop it.
             previewPlayer.stop()
         }
-        .onChange(of: appState.artistPromptItem) { _, newValue in
+        .onChange(of: appState.artistPromptItem?.id) { _, newValue in
             if newValue == nil {
                 previewPlayer.stop()
             }
