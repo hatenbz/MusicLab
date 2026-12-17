@@ -89,8 +89,9 @@ if ! command -v swift &>/dev/null; then
 fi
 
 # xtool ships the libxml2 that the system Swift toolchain lacks on some distros.
-# Only pass it to xtool: exporting it globally would make git use xtool's
-# bundled libcurl instead of the system one.
+# Drop any inherited LD_LIBRARY_PATH so git/gh keep using system libraries, and
+# pass it only to the xtool build (xtool's bundled libcurl breaks git).
+unset LD_LIBRARY_PATH
 XT_LIB="$HOME/.local/share/xtool/squashfs-root/usr/lib"
 xtool_build() {
   if [[ -d "$XT_LIB" ]]; then
