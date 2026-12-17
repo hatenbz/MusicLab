@@ -206,7 +206,15 @@ Auto-synced from my Todoist **MusicLab** project (updated daily). To change it, 
 <!-- roadmap:start -->
 <!-- Auto-generated from Todoist by scripts/sync-roadmap.mjs — do not edit manually. -->
 
-_No open items._
+### to do
+- Make the preview mini player Liquid Glass
+- Only show the mini player after leaving the previewed song's page
+- Requeue waiting jobs after a server restart
+- Stop same-named playlists overwriting each other
+- Stop overlapping jobs writing the same file at once
+- Make tests create their own temp token
+- fix red text in settings when theme is selected
+- add roadmap to github
 <!-- roadmap:end -->
 
 ---
