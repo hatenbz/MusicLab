@@ -538,7 +538,155 @@ public actor BackendClient {
         return data
     }
 
+    // MARK: - Discovery API
+
+    /// Fetch this user's redacted discovery configuration and sync status.
+    public func fetchDiscoverySettings(baseUrl: String, token: String) async throws -> DiscoverySettingsResponse {
+        let url = try discoveryURL(baseUrl, path: "settings")
+        let (data, response) = try await session.data(for: authorizedRequest(url: url, token: token))
+        try checkResponse(response, data: data)
+        return try decode(DiscoverySettingsResponse.self, from: data)
+    }
+
+    /// Validate and store discovery credentials / toggle sync. Partial update:
+    /// omit fields that did not change.
+    public func updateDiscoverySettings(
+        baseUrl: String,
+        token: String,
+        update: DiscoverySettingsUpdate
+    ) async throws -> DiscoverySettingsResponse {
+        let url = try discoveryURL(baseUrl, path: "settings")
+        let body = try JSONEncoder().encode(update)
+        var request = authorizedRequest(url: url, token: token, method: "PUT", body: body)
+        request.timeoutInterval = 20.0
+        let (data, response) = try await session.data(for: request)
+        try checkResponse(response, data: data)
+        return try decode(DiscoverySettingsResponse.self, from: data)
+    }
+
+    /// Disconnect discovery and wipe this user's stored credentials, sync
+    /// ledger, and cached recommendations.
+    public func deleteDiscoverySettings(baseUrl: String, token: String) async throws -> DiscoverySettingsResponse {
+        let url = try discoveryURL(baseUrl, path: "settings")
+        let (data, response) = try await session.data(for: authorizedRequest(url: url, token: token, method: "DELETE", body: nil))
+        try checkResponse(response, data: data)
+        return try decode(DiscoverySettingsResponse.self, from: data)
+    }
+
+    /// Run an immediate serialized listening-history sync.
+    public func syncDiscovery(baseUrl: String, token: String) async throws -> DiscoverySyncResponse {
+        let url = try discoveryURL(baseUrl, path: "sync")
+        var request = authorizedRequest(url: url, token: token, method: "POST", body: nil)
+        // First backfill may take several minutes (Navidrome metadata + LB batches).
+        request.timeoutInterval = 600.0
+        let (data, response) = try await session.data(for: request)
+        try checkResponse(response, data: data)
+        return try decode(DiscoverySyncResponse.self, from: data)
+    }
+
+    /// Fetch cached Apple Music track recommendations for this user.
+    public func fetchDiscoveryRecommendations(
+        baseUrl: String,
+        token: String,
+        refresh: Bool = false
+    ) async throws -> DiscoveryRecommendationsResponse {
+        let url = try discoveryURL(
+            baseUrl,
+            path: "recommendations",
+            queryItems: refresh ? [URLQueryItem(name: "refresh", value: "1")] : []
+        )
+        var request = authorizedRequest(url: url, token: token)
+        // Generating recommendations can involve Labs lookups + Apple Music fetches.
+        request.timeoutInterval = 120.0
+        let (data, response) = try await session.data(for: request)
+        try checkResponse(response, data: data)
+        return try decode(DiscoveryRecommendationsResponse.self, from: data)
+    }
+
+    /// Permanently dismiss a recommendation so it doesn't return on future refreshes.
+    public func dismissDiscoveryRecommendation(
+        baseUrl: String,
+        token: String,
+        recordingMbid: String,
+        appleTrackId: String? = nil
+    ) async throws -> DiscoveryDismissResponse {
+        let url = try discoveryURL(baseUrl, path: "dismiss")
+        let body = try JSONEncoder().encode(
+            DiscoveryDismissRequest(recordingMbid: recordingMbid, appleTrackId: appleTrackId)
+        )
+        let request = authorizedRequest(url: url, token: token, method: "POST", body: body)
+        let (data, response) = try await session.data(for: request)
+        try checkResponse(response, data: data)
+        return try decode(DiscoveryDismissResponse.self, from: data)
+    }
+
+    /// Fetch normalized Navidrome song and album keys for "Already in Library" badges.
+    public func fetchDiscoveryLibraryIndex(
+        baseUrl: String,
+        token: String,
+        refresh: Bool = false
+    ) async throws -> DiscoveryLibraryIndexResponse {
+        let url = try discoveryURL(
+            baseUrl,
+            path: "library-index",
+            queryItems: refresh ? [URLQueryItem(name: "refresh", value: "1")] : []
+        )
+        var request = authorizedRequest(url: url, token: token)
+        request.timeoutInterval = 30.0
+        let (data, response) = try await session.data(for: request)
+        try checkResponse(response, data: data)
+        return try decode(DiscoveryLibraryIndexResponse.self, from: data)
+    }
+
+    /// Fetch aggregated listening stats from the user's synced Navidrome history.
+    public func fetchDiscoveryStats(
+        baseUrl: String,
+        token: String,
+        range: DiscoveryStatsRange = .thirtyDays
+    ) async throws -> DiscoveryStatsResponse {
+        let url = try discoveryURL(
+            baseUrl,
+            path: "stats",
+            queryItems: [URLQueryItem(name: "range", value: range.rawValue)]
+        )
+        let (data, response) = try await session.data(for: authorizedRequest(url: url, token: token))
+        try checkResponse(response, data: data)
+        return try decode(DiscoveryStatsResponse.self, from: data)
+    }
+
+    /// Fetch New Release Radar items for the user's top/recent artists.
+    public func fetchDiscoveryReleases(
+        baseUrl: String,
+        token: String,
+        refresh: Bool = false
+    ) async throws -> DiscoveryReleasesResponse {
+        let url = try discoveryURL(
+            baseUrl,
+            path: "releases",
+            queryItems: refresh ? [URLQueryItem(name: "refresh", value: "1")] : []
+        )
+        var request = authorizedRequest(url: url, token: token)
+        request.timeoutInterval = 60.0
+        let (data, response) = try await session.data(for: request)
+        try checkResponse(response, data: data)
+        return try decode(DiscoveryReleasesResponse.self, from: data)
+    }
+
     // MARK: - Private helpers
+
+    private func discoveryURL(_ baseUrl: String, path: String, queryItems: [URLQueryItem] = []) throws -> URL {
+        let cleanBase = normalizedBase(baseUrl)
+        guard !cleanBase.isEmpty, var components = URLComponents(string: "\(cleanBase)/discovery/\(path)") else {
+            throw BackendClientError.invalidURL
+        }
+        if !queryItems.isEmpty {
+            components.queryItems = queryItems
+        }
+        guard let url = components.url else {
+            throw BackendClientError.invalidURL
+        }
+        return url
+    }
 
     private func monitorURL(_ baseUrl: String, path: String) throws -> URL {
         let cleanBase = normalizedBase(baseUrl)

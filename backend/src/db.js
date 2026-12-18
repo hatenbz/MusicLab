@@ -160,6 +160,114 @@ function tableExists(tableName) {
   return !!row;
 }
 
+// ── Discovery tables ─────────────────────────────────────────────────────────
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS user_discovery_settings (
+    user_id                 TEXT PRIMARY KEY,
+    navidrome_url           TEXT,
+    navidrome_username      TEXT,
+    navidrome_password_enc  TEXT,
+    listenbrainz_token_enc  TEXT,
+    listenbrainz_username   TEXT,
+    sync_enabled            INTEGER NOT NULL DEFAULT 0,
+    cursor_time             INTEGER,
+    last_sync_at            TEXT,
+    last_sync_status        TEXT,
+    last_sync_error         TEXT,
+    created_at              TEXT NOT NULL,
+    updated_at              TEXT NOT NULL,
+    FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS discovery_scrobbles (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id          TEXT NOT NULL,
+    scrobble_key     TEXT NOT NULL,
+    media_file_id    TEXT NOT NULL,
+    submission_time  INTEGER NOT NULL,
+    recording_mbid   TEXT,
+    listened_at      INTEGER,
+    status           TEXT NOT NULL DEFAULT 'synced',
+    synced_at        TEXT NOT NULL,
+    UNIQUE(user_id, scrobble_key),
+    FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+  CREATE INDEX IF NOT EXISTS idx_discovery_scrobbles_user_time
+    ON discovery_scrobbles(user_id, submission_time);
+
+  CREATE TABLE IF NOT EXISTS discovery_media_cache (
+    media_file_id   TEXT PRIMARY KEY,
+    title           TEXT NOT NULL,
+    artist          TEXT NOT NULL,
+    album           TEXT,
+    recording_mbid  TEXT,
+    duration_ms     INTEGER,
+    fetched_at      TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS discovery_apple_cache (
+    recording_mbid  TEXT PRIMARY KEY,
+    apple_track_id  TEXT,
+    status          TEXT NOT NULL,
+    fetched_at      TEXT NOT NULL,
+    expires_at      TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS discovery_recommendations (
+    user_id         TEXT PRIMARY KEY,
+    payload_json    TEXT NOT NULL,
+    generated_at    TEXT NOT NULL,
+    expires_at      TEXT NOT NULL,
+    FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS discovery_dismissed (
+    user_id         TEXT NOT NULL,
+    recording_mbid  TEXT NOT NULL,
+    apple_track_id  TEXT,
+    dismissed_at    TEXT NOT NULL,
+    PRIMARY KEY (user_id, recording_mbid),
+    FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS discovery_releases (
+    user_id         TEXT PRIMARY KEY,
+    payload_json    TEXT NOT NULL,
+    generated_at    TEXT NOT NULL,
+    expires_at      TEXT NOT NULL,
+    FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+`);
+
+if (!columnExists('user_discovery_settings', 'navidrome_url')) {
+  db.exec('ALTER TABLE user_discovery_settings ADD COLUMN navidrome_url TEXT');
+}
+
+function hydrateDiscoveryMediaRow(row) {
+  if (!row) return null;
+  return {
+    mediaFileId: row.media_file_id,
+    title: row.title,
+    artist: row.artist,
+    album: row.album ?? null,
+    recordingMbid: row.recording_mbid ?? null,
+    durationMs: row.duration_ms ?? null,
+    fetchedAt: row.fetched_at,
+  };
+}
+
+function hydrateDiscoveryAppleRow(row) {
+  if (!row) return null;
+  return {
+    recordingMbid: row.recording_mbid,
+    appleTrackId: row.apple_track_id ?? null,
+    status: row.status,
+    fetchedAt: row.fetched_at,
+    expiresAt: row.expires_at,
+  };
+}
+
 // ── Prepared statements ──────────────────────────────────────────────────────
 
 const stmts = {
@@ -600,6 +708,586 @@ export function getSessionWithUser(tokenHash) {
       updatedAt: row.u_updated_at,
     },
   };
+}
+
+// ── Discovery DB API ─────────────────────────────────────────────────────────
+
+const discoveryStmts = {
+  insertSettings: db.prepare(`
+    INSERT OR IGNORE INTO user_discovery_settings (user_id, created_at, updated_at)
+    VALUES (?, ?, ?)
+  `),
+  getSettings: db.prepare('SELECT * FROM user_discovery_settings WHERE user_id = ? LIMIT 1'),
+  upsertMedia: db.prepare(`
+    INSERT INTO discovery_media_cache
+      (media_file_id, title, artist, album, recording_mbid, duration_ms, fetched_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(media_file_id) DO UPDATE SET
+      title = excluded.title,
+      artist = excluded.artist,
+      album = excluded.album,
+      recording_mbid = excluded.recording_mbid,
+      duration_ms = excluded.duration_ms,
+      fetched_at = excluded.fetched_at
+  `),
+  getMedia: db.prepare('SELECT * FROM discovery_media_cache WHERE media_file_id = ? LIMIT 1'),
+  upsertApple: db.prepare(`
+    INSERT INTO discovery_apple_cache
+      (recording_mbid, apple_track_id, status, fetched_at, expires_at)
+    VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(recording_mbid) DO UPDATE SET
+      apple_track_id = excluded.apple_track_id,
+      status = excluded.status,
+      fetched_at = excluded.fetched_at,
+      expires_at = excluded.expires_at
+  `),
+  getApple: db.prepare('SELECT * FROM discovery_apple_cache WHERE recording_mbid = ? LIMIT 1'),
+  getRecommendations: db.prepare('SELECT * FROM discovery_recommendations WHERE user_id = ? LIMIT 1'),
+  upsertRecommendations: db.prepare(`
+    INSERT INTO discovery_recommendations (user_id, payload_json, generated_at, expires_at)
+    VALUES (?, ?, ?, ?)
+    ON CONFLICT(user_id) DO UPDATE SET
+      payload_json = excluded.payload_json,
+      generated_at = excluded.generated_at,
+      expires_at = excluded.expires_at
+  `),
+  insertScrobble: db.prepare(`
+    INSERT OR IGNORE INTO discovery_scrobbles
+      (user_id, scrobble_key, media_file_id, submission_time, recording_mbid, listened_at, status, synced_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `),
+};
+
+function discoveryWithTransaction(fn) {
+  db.exec('BEGIN TRANSACTION;');
+  try {
+    const result = fn();
+    db.exec('COMMIT;');
+    return result;
+  } catch (err) {
+    db.exec('ROLLBACK;');
+    throw err;
+  }
+}
+
+function ensureDiscoverySettingsRow(userId) {
+  const now = new Date().toISOString();
+  discoveryStmts.insertSettings.run(userId, now, now);
+}
+
+export function getDiscoverySettingsRow(userId) {
+  if (!userId) return null;
+  const row = discoveryStmts.getSettings.get(userId);
+  if (!row) return null;
+  return {
+    userId: row.user_id,
+    navidromeUrl: row.navidrome_url ?? null,
+    navidromeUsername: row.navidrome_username ?? null,
+    navidromePasswordEnc: row.navidrome_password_enc ?? null,
+    listenbrainzTokenEnc: row.listenbrainz_token_enc ?? null,
+    listenbrainzUsername: row.listenbrainz_username ?? null,
+    syncEnabled: !!row.sync_enabled,
+    cursorTime: row.cursor_time ?? null,
+    lastSyncAt: row.last_sync_at ?? null,
+    lastSyncStatus: row.last_sync_status ?? null,
+    lastSyncError: row.last_sync_error ?? null,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+/** Store encrypted Navidrome credentials (and optional URL) and reset sync history. */
+export function saveDiscoveryNavidromeCredentials(userId, { username, passwordEnc, url = null }) {
+  const now = new Date().toISOString();
+  return discoveryWithTransaction(() => {
+    ensureDiscoverySettingsRow(userId);
+    db.prepare(`
+      UPDATE user_discovery_settings SET
+        navidrome_url = ?,
+        navidrome_username = ?,
+        navidrome_password_enc = ?,
+        cursor_time = NULL,
+        last_sync_at = NULL,
+        last_sync_status = NULL,
+        last_sync_error = NULL,
+        updated_at = ?
+      WHERE user_id = ?
+    `).run(url, username, passwordEnc, now, userId);
+    db.prepare('DELETE FROM discovery_scrobbles WHERE user_id = ?').run(userId);
+    db.prepare('DELETE FROM discovery_recommendations WHERE user_id = ?').run(userId);
+    return getDiscoverySettingsRow(userId);
+  });
+}
+
+/** Store a per-user Navidrome URL and reset sync history for the user. */
+export function saveDiscoveryNavidromeUrl(userId, { url }) {
+  const now = new Date().toISOString();
+  return discoveryWithTransaction(() => {
+    ensureDiscoverySettingsRow(userId);
+    db.prepare(`
+      UPDATE user_discovery_settings SET
+        navidrome_url = ?,
+        cursor_time = NULL,
+        last_sync_at = NULL,
+        last_sync_status = NULL,
+        last_sync_error = NULL,
+        updated_at = ?
+      WHERE user_id = ?
+    `).run(url, now, userId);
+    db.prepare('DELETE FROM discovery_scrobbles WHERE user_id = ?').run(userId);
+    db.prepare('DELETE FROM discovery_recommendations WHERE user_id = ?').run(userId);
+    return getDiscoverySettingsRow(userId);
+  });
+}
+
+/** Drop the shared Navidrome metadata cache (e.g. after a server URL change). */
+export function clearDiscoveryMediaCache() {
+  db.prepare('DELETE FROM discovery_media_cache').run();
+}
+
+/** Store encrypted ListenBrainz token and reset sync history for the user. */
+export function saveDiscoveryListenBrainzToken(userId, { tokenEnc, username }) {
+  const now = new Date().toISOString();
+  return discoveryWithTransaction(() => {
+    ensureDiscoverySettingsRow(userId);
+    db.prepare(`
+      UPDATE user_discovery_settings SET
+        listenbrainz_token_enc = ?,
+        listenbrainz_username = ?,
+        cursor_time = NULL,
+        last_sync_at = NULL,
+        last_sync_status = NULL,
+        last_sync_error = NULL,
+        updated_at = ?
+      WHERE user_id = ?
+    `).run(tokenEnc, username ?? null, now, userId);
+    db.prepare('DELETE FROM discovery_scrobbles WHERE user_id = ?').run(userId);
+    db.prepare('DELETE FROM discovery_recommendations WHERE user_id = ?').run(userId);
+    return getDiscoverySettingsRow(userId);
+  });
+}
+
+export function setDiscoverySyncEnabled(userId, enabled) {
+  const now = new Date().toISOString();
+  ensureDiscoverySettingsRow(userId);
+  db.prepare(`
+    UPDATE user_discovery_settings SET sync_enabled = ?, updated_at = ? WHERE user_id = ?
+  `).run(enabled ? 1 : 0, now, userId);
+  return getDiscoverySettingsRow(userId);
+}
+
+export function updateDiscoverySyncResult(
+  userId,
+  { status, error = null, cursorTime, lastSyncAt = new Date().toISOString() }
+) {
+  ensureDiscoverySettingsRow(userId);
+  const existing = getDiscoverySettingsRow(userId);
+  const nextCursor = cursorTime !== undefined ? cursorTime : existing?.cursorTime ?? null;
+  db.prepare(`
+    UPDATE user_discovery_settings SET
+      cursor_time = ?,
+      last_sync_at = ?,
+      last_sync_status = ?,
+      last_sync_error = ?,
+      updated_at = ?
+    WHERE user_id = ?
+  `).run(nextCursor, lastSyncAt, status, error, lastSyncAt, userId);
+  return getDiscoverySettingsRow(userId);
+}
+
+/** Record synced/rejected scrobble ledger rows and advance the cursor atomically. */
+export function recordDiscoverySyncBatch(
+  userId,
+  { scrobbles = [], cursorTime, status = 'ok', error = null, syncedAt = new Date().toISOString() }
+) {
+  return discoveryWithTransaction(() => {
+    ensureDiscoverySettingsRow(userId);
+    for (const s of scrobbles) {
+      discoveryStmts.insertScrobble.run(
+        userId,
+        s.scrobbleKey,
+        s.mediaFileId,
+        s.submissionTime,
+        s.recordingMbid ?? null,
+        s.listenedAt ?? null,
+        s.status ?? 'synced',
+        syncedAt
+      );
+    }
+    const existing = getDiscoverySettingsRow(userId);
+    const nextCursor = cursorTime !== undefined ? cursorTime : existing?.cursorTime ?? null;
+    db.prepare(`
+      UPDATE user_discovery_settings SET
+        cursor_time = ?,
+        last_sync_at = ?,
+        last_sync_status = ?,
+        last_sync_error = ?,
+        updated_at = ?
+      WHERE user_id = ?
+    `).run(nextCursor, syncedAt, status, error, syncedAt, userId);
+    return getDiscoverySettingsRow(userId);
+  });
+}
+
+export function getExistingDiscoveryScrobbleKeys(userId, scrobbleKeys) {
+  const out = new Set();
+  const keys = [...new Set((scrobbleKeys || []).filter((k) => typeof k === 'string' && k))];
+  for (let i = 0; i < keys.length; i += 400) {
+    const batch = keys.slice(i, i + 400);
+    const placeholders = batch.map(() => '?').join(',');
+    const rows = db.prepare(
+      `SELECT scrobble_key FROM discovery_scrobbles
+       WHERE user_id = ? AND scrobble_key IN (${placeholders})`
+    ).all(userId, ...batch);
+    for (const row of rows) out.add(row.scrobble_key);
+  }
+  return out;
+}
+
+export function hasDiscoveryScrobble(userId, scrobbleKey) {
+  if (!userId || !scrobbleKey) return false;
+  const row = db.prepare(
+    'SELECT 1 AS found FROM discovery_scrobbles WHERE user_id = ? AND scrobble_key = ? LIMIT 1'
+  ).get(userId, scrobbleKey);
+  return !!row;
+}
+
+export function getDiscoveryScrobbleStats(userId) {
+  if (!userId) {
+    return { total: 0, synced: 0, rejected: 0, skipped: 0, lastSubmissionTime: null, lastSyncedAt: null };
+  }
+  const row = db.prepare(`
+    SELECT
+      COUNT(*) AS total,
+      COUNT(CASE WHEN status = 'synced' THEN 1 END) AS synced,
+      COUNT(CASE WHEN status = 'rejected' THEN 1 END) AS rejected,
+      COUNT(CASE WHEN status = 'skipped' THEN 1 END) AS skipped,
+      MAX(CASE WHEN status = 'synced' THEN submission_time END) AS last_synced_submission_time,
+      MAX(synced_at) AS last_synced_at
+    FROM discovery_scrobbles WHERE user_id = ?
+  `).get(userId);
+  return {
+    total: Number(row?.total ?? 0),
+    synced: Number(row?.synced ?? 0),
+    rejected: Number(row?.rejected ?? 0),
+    skipped: Number(row?.skipped ?? 0),
+    lastSubmissionTime: row?.last_synced_submission_time ?? null,
+    lastSyncedAt: row?.last_synced_at ?? null,
+  };
+}
+
+export function getDiscoveryMediaCache(mediaFileId) {
+  if (!mediaFileId) return null;
+  return hydrateDiscoveryMediaRow(discoveryStmts.getMedia.get(mediaFileId));
+}
+
+export function listDiscoveryMediaCacheWithMbid() {
+  const rows = db.prepare(
+    'SELECT * FROM discovery_media_cache WHERE recording_mbid IS NOT NULL ORDER BY fetched_at DESC'
+  ).all();
+  return rows.map(hydrateDiscoveryMediaRow).filter((row) => row && row.recordingMbid);
+}
+
+/** Distinct tracks already played/synced by this user from their Navidrome library. */
+export function listUserSyncedMediaTracks(userId) {
+  if (!userId) return [];
+  const rows = db.prepare(`
+    SELECT DISTINCT m.artist, m.title, m.recording_mbid
+    FROM discovery_scrobbles s
+    JOIN discovery_media_cache m ON m.media_file_id = s.media_file_id
+    WHERE s.user_id = ?
+  `).all(userId);
+  return rows.map((row) => ({
+    artist: row.artist,
+    title: row.title,
+    recordingMbid: row.recording_mbid ?? null
+  }));
+}
+
+export function getDiscoveryMediaCacheMany(mediaFileIds) {
+  const ids = [...new Set((mediaFileIds || []).filter((id) => typeof id === 'string' && id))];
+  const out = new Map();
+  for (let i = 0; i < ids.length; i += 400) {
+    const batch = ids.slice(i, i + 400);
+    const placeholders = batch.map(() => '?').join(',');
+    const rows = db.prepare(
+      `SELECT * FROM discovery_media_cache WHERE media_file_id IN (${placeholders})`
+    ).all(...batch);
+    for (const row of rows) {
+      const hydrated = hydrateDiscoveryMediaRow(row);
+      if (hydrated) out.set(hydrated.mediaFileId, hydrated);
+    }
+  }
+  return out;
+}
+
+export function upsertDiscoveryMediaCache({
+  mediaFileId,
+  title,
+  artist,
+  album = null,
+  recordingMbid = null,
+  durationMs = null,
+  fetchedAt = new Date().toISOString(),
+}) {
+  discoveryStmts.upsertMedia.run(
+    mediaFileId,
+    title || 'Unknown Title',
+    artist || 'Unknown Artist',
+    album,
+    recordingMbid,
+    durationMs,
+    fetchedAt
+  );
+  return getDiscoveryMediaCache(mediaFileId);
+}
+
+export function getDiscoveryAppleCache(recordingMbid) {
+  if (!recordingMbid) return null;
+  return hydrateDiscoveryAppleRow(discoveryStmts.getApple.get(recordingMbid));
+}
+
+export function upsertDiscoveryAppleCache({
+  recordingMbid,
+  appleTrackId = null,
+  status,
+  fetchedAt = new Date().toISOString(),
+  expiresAt,
+}) {
+  discoveryStmts.upsertApple.run(recordingMbid, appleTrackId, status, fetchedAt, expiresAt);
+  return getDiscoveryAppleCache(recordingMbid);
+}
+
+export function getDiscoveryRecommendations(userId) {
+  if (!userId) return null;
+  const row = discoveryStmts.getRecommendations.get(userId);
+  if (!row) return null;
+  return {
+    userId: row.user_id,
+    payloadJson: row.payload_json,
+    generatedAt: row.generated_at,
+    expiresAt: row.expires_at,
+  };
+}
+
+export function saveDiscoveryRecommendations(userId, { payloadJson, generatedAt, expiresAt }) {
+  discoveryStmts.upsertRecommendations.run(userId, payloadJson, generatedAt, expiresAt);
+  return getDiscoveryRecommendations(userId);
+}
+
+export function deleteDiscoveryRecommendations(userId) {
+  const result = db.prepare('DELETE FROM discovery_recommendations WHERE user_id = ?').run(userId);
+  return Number(result.changes ?? 0) > 0;
+}
+
+export function dismissDiscoveryRecommendation(userId, { recordingMbid, appleTrackId = null }) {
+  if (!userId || !recordingMbid) return false;
+  const normalizedMbid = String(recordingMbid).trim().toLowerCase();
+  if (!normalizedMbid) return false;
+  const normalizedApple = appleTrackId != null && String(appleTrackId).trim()
+    ? String(appleTrackId).trim()
+    : null;
+  db.prepare(`
+    INSERT INTO discovery_dismissed (user_id, recording_mbid, apple_track_id, dismissed_at)
+    VALUES (?, ?, ?, ?)
+    ON CONFLICT(user_id, recording_mbid) DO UPDATE SET
+      apple_track_id = COALESCE(excluded.apple_track_id, discovery_dismissed.apple_track_id),
+      dismissed_at = excluded.dismissed_at
+  `).run(userId, normalizedMbid, normalizedApple, new Date().toISOString());
+  return true;
+}
+
+export function listDiscoveryDismissed(userId) {
+  if (!userId) return [];
+  return db.prepare(`
+    SELECT recording_mbid, apple_track_id, dismissed_at
+    FROM discovery_dismissed
+    WHERE user_id = ?
+    ORDER BY dismissed_at DESC
+  `).all(userId).map((row) => ({
+    recordingMbid: row.recording_mbid,
+    appleTrackId: row.apple_track_id ?? null,
+    dismissedAt: row.dismissed_at
+  }));
+}
+
+export function clearDiscoveryDismissed(userId) {
+  if (!userId) return 0;
+  const result = db.prepare('DELETE FROM discovery_dismissed WHERE user_id = ?').run(userId);
+  return Number(result.changes ?? 0);
+}
+
+export function getDiscoveryReleases(userId) {
+  if (!userId) return null;
+  const row = db.prepare('SELECT * FROM discovery_releases WHERE user_id = ?').get(userId);
+  if (!row) return null;
+  return {
+    userId: row.user_id,
+    payloadJson: row.payload_json,
+    generatedAt: row.generated_at,
+    expiresAt: row.expires_at,
+  };
+}
+
+export function saveDiscoveryReleases(userId, { payloadJson, generatedAt, expiresAt }) {
+  db.prepare(`
+    INSERT INTO discovery_releases (user_id, payload_json, generated_at, expires_at)
+    VALUES (?, ?, ?, ?)
+    ON CONFLICT(user_id) DO UPDATE SET
+      payload_json = excluded.payload_json,
+      generated_at = excluded.generated_at,
+      expires_at = excluded.expires_at
+  `).run(userId, payloadJson, generatedAt, expiresAt);
+  return getDiscoveryReleases(userId);
+}
+
+export function deleteDiscoveryReleases(userId) {
+  if (!userId) return false;
+  const result = db.prepare('DELETE FROM discovery_releases WHERE user_id = ?').run(userId);
+  return Number(result.changes ?? 0) > 0;
+}
+
+/** Aggregated listening statistics from the user's synced Navidrome scrobbles. */
+export function getDiscoveryListeningStats(userId, { sinceSeconds = 0, limit = 10, days = 14 } = {}) {
+  if (!userId) {
+    return {
+      totalListens: 0,
+      uniqueTracks: 0,
+      uniqueArtists: 0,
+      totalDurationMs: 0,
+      topArtists: [],
+      topTracks: [],
+      dailyActivity: []
+    };
+  }
+  const since = Number.isFinite(Number(sinceSeconds)) ? Math.max(0, Math.floor(Number(sinceSeconds))) : 0;
+
+  const summary = db.prepare(`
+    SELECT
+      COUNT(*) AS total_listens,
+      COUNT(DISTINCT s.media_file_id) AS unique_tracks,
+      COUNT(DISTINCT LOWER(TRIM(m.artist))) AS unique_artists,
+      COALESCE(SUM(COALESCE(m.duration_ms, 0)), 0) AS total_duration_ms
+    FROM discovery_scrobbles s
+    JOIN discovery_media_cache m ON m.media_file_id = s.media_file_id
+    WHERE s.user_id = ? AND s.submission_time >= ?
+  `).get(userId, since);
+
+  const topArtists = db.prepare(`
+    SELECT
+      m.artist AS artist,
+      COUNT(*) AS play_count,
+      COALESCE(SUM(COALESCE(m.duration_ms, 0)), 0) AS total_duration_ms,
+      MAX(s.submission_time) AS last_played_at
+    FROM discovery_scrobbles s
+    JOIN discovery_media_cache m ON m.media_file_id = s.media_file_id
+    WHERE s.user_id = ? AND s.submission_time >= ? AND TRIM(m.artist) != ''
+    GROUP BY LOWER(TRIM(m.artist))
+    ORDER BY play_count DESC, last_played_at DESC
+    LIMIT ?
+  `).all(userId, since, limit).map((row) => ({
+    artist: row.artist,
+    playCount: Number(row.play_count ?? 0),
+    totalDurationMs: Number(row.total_duration_ms ?? 0),
+    lastPlayedAt: row.last_played_at ? new Date(Number(row.last_played_at) * 1000).toISOString() : null
+  }));
+
+  const topTracks = db.prepare(`
+    SELECT
+      m.title AS title,
+      m.artist AS artist,
+      m.album AS album,
+      COUNT(*) AS play_count,
+      COALESCE(SUM(COALESCE(m.duration_ms, 0)), 0) AS total_duration_ms
+    FROM discovery_scrobbles s
+    JOIN discovery_media_cache m ON m.media_file_id = s.media_file_id
+    WHERE s.user_id = ? AND s.submission_time >= ? AND TRIM(m.title) != ''
+    GROUP BY LOWER(TRIM(m.artist)), LOWER(TRIM(m.title))
+    ORDER BY play_count DESC, MAX(s.submission_time) DESC
+    LIMIT ?
+  `).all(userId, since, limit).map((row) => ({
+    title: row.title,
+    artist: row.artist,
+    album: row.album ?? null,
+    playCount: Number(row.play_count ?? 0),
+    totalDurationMs: Number(row.total_duration_ms ?? 0)
+  }));
+
+  const activityDays = Math.max(1, Math.min(90, Number(days) || 14));
+  const nowSec = Math.floor(Date.now() / 1000);
+  const activitySince = Math.max(since, nowSec - activityDays * 86400);
+  const dailyRows = db.prepare(`
+    SELECT
+      strftime('%Y-%m-%d', s.submission_time, 'unixepoch') AS day,
+      COUNT(*) AS play_count
+    FROM discovery_scrobbles s
+    WHERE s.user_id = ? AND s.submission_time >= ?
+    GROUP BY day
+    ORDER BY day ASC
+  `).all(userId, activitySince);
+
+  const dailyByKey = new Map(dailyRows.map((row) => [row.day, Number(row.play_count ?? 0)]));
+  const dailyActivity = [];
+  for (let i = activityDays - 1; i >= 0; i -= 1) {
+    const d = new Date((nowSec - i * 86400) * 1000);
+    const key = d.toISOString().slice(0, 10);
+    dailyActivity.push({ date: key, count: dailyByKey.get(key) ?? 0 });
+  }
+
+  return {
+    totalListens: Number(summary?.total_listens ?? 0),
+    uniqueTracks: Number(summary?.unique_tracks ?? 0),
+    uniqueArtists: Number(summary?.unique_artists ?? 0),
+    totalDurationMs: Number(summary?.total_duration_ms ?? 0),
+    topArtists,
+    topTracks,
+    dailyActivity
+  };
+}
+
+/** Distinct top/recent artists for New Release Radar. */
+export function listUserDiscoveryArtists(userId, { limit = 25 } = {}) {
+  if (!userId) return [];
+  return db.prepare(`
+    SELECT
+      m.artist AS artist,
+      COUNT(*) AS play_count,
+      MAX(s.submission_time) AS last_played_at
+    FROM discovery_scrobbles s
+    JOIN discovery_media_cache m ON m.media_file_id = s.media_file_id
+    WHERE s.user_id = ? AND TRIM(m.artist) != ''
+    GROUP BY LOWER(TRIM(m.artist))
+    ORDER BY play_count DESC, last_played_at DESC
+    LIMIT ?
+  `).all(userId, limit).map((row) => ({
+    artist: row.artist,
+    playCount: Number(row.play_count ?? 0),
+    lastPlayedAt: Number(row.last_played_at ?? 0)
+  }));
+}
+
+/** Remove all discovery credentials and user-scoped data (disconnect). */
+export function deleteDiscoverySettings(userId) {
+  if (!userId) return false;
+  return discoveryWithTransaction(() => {
+    db.prepare('DELETE FROM discovery_scrobbles WHERE user_id = ?').run(userId);
+    db.prepare('DELETE FROM discovery_recommendations WHERE user_id = ?').run(userId);
+    db.prepare('DELETE FROM discovery_dismissed WHERE user_id = ?').run(userId);
+    db.prepare('DELETE FROM discovery_releases WHERE user_id = ?').run(userId);
+    const result = db.prepare('DELETE FROM user_discovery_settings WHERE user_id = ?').run(userId);
+    return Number(result.changes ?? 0) > 0;
+  });
+}
+
+export function listUsersWithDiscoverySyncEnabled() {
+  return db.prepare(`
+    SELECT user_id FROM user_discovery_settings
+    WHERE sync_enabled = 1
+      AND navidrome_username IS NOT NULL
+      AND navidrome_password_enc IS NOT NULL
+      AND listenbrainz_token_enc IS NOT NULL
+    ORDER BY user_id ASC
+  `).all().map((row) => row.user_id);
 }
 
 export function deleteSession(tokenHash) {

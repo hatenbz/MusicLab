@@ -15,6 +15,14 @@ public struct ContentView: View {
                         Label(AppTab.search.title, systemImage: AppTab.search.iconName)
                     }
                     .tag(AppTab.search)
+
+                if appState.isDiscoveryTabVisible {
+                    DiscoveryView()
+                        .tabItem {
+                            Label(AppTab.discover.title, systemImage: AppTab.discover.iconName)
+                        }
+                        .tag(AppTab.discover)
+                }
                 
                 QueueView()
                     .tabItem {
@@ -69,6 +77,17 @@ public struct ContentView: View {
             .environmentObject(previewPlayer)
             .environment(\.accentOption, accentOption)
             .tint(accentOption.color)
+        }
+        .task(id: appState.isAuthenticated) {
+            guard appState.isAuthenticated else { return }
+            async let settings: Void = appState.loadDiscoverySettings()
+            async let library: Void = appState.loadLibraryIndex()
+            _ = await (settings, library)
+        }
+        .onChange(of: appState.isDiscoveryTabVisible) { _, visible in
+            if !visible && appState.selectedTab == .discover {
+                appState.selectedTab = .search
+            }
         }
         .onChange(of: appState.selectedTab) { _, _ in
             // Leaving the tab is browsing away from the preview: stop it.

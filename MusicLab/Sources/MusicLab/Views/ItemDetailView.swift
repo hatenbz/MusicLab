@@ -282,6 +282,16 @@ public struct ItemDetailView: View {
                             .background(Color.secondary)
                             .clipShape(RoundedRectangle(cornerRadius: 3))
                     }
+
+                    if appState.isTrackInLibrary(
+                        artist: track.artistName.isEmpty ? displayItem.artistName : track.artistName,
+                        title: track.title
+                    ) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.caption)
+                            .foregroundStyle(Theme.success)
+                            .accessibilityLabel("In Library")
+                    }
                 }
 
                 HStack(spacing: Spacing.xs) {

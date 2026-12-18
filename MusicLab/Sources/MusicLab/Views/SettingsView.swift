@@ -13,6 +13,7 @@ public struct SettingsView: View {
     @Environment(\.openURL) private var openURL
     @State private var isShowingSignOutConfirm: Bool = false
     @State private var isShowingChangePassword: Bool = false
+    @State private var isShowingDiscoverySettings: Bool = false
     #if os(iOS) && canImport(_PhotosUI_SwiftUI)
     @State private var isShowingPhotoPicker: Bool = false
     @State private var selectedPhotoItem: PhotosPickerItem? = nil
@@ -23,6 +24,29 @@ public struct SettingsView: View {
     private var defaultDestinationName: String? {
         appState.destinations.first(where: { $0.isDefault })?.id
             ?? appState.currentUser?.defaultDestinationId
+    }
+
+    private var discoveryStatusTitle: String {
+        guard let settings = appState.discoverySettings else {
+            return appState.isLoadingDiscoverySettings ? "Loading…" : "Not Connected"
+        }
+        if !settings.configured { return "Not Configured" }
+        if !settings.syncEnabled { return "Sync Off" }
+        let noun = settings.scrobbleCount == 1 ? "listen" : "listens"
+        return "On — \(settings.scrobbleCount) \(noun) synced"
+    }
+
+    private var discoveryStatusSubtitle: String {
+        guard let settings = appState.discoverySettings, settings.configured else {
+            return "Add Navidrome and ListenBrainz credentials to enable recommendations."
+        }
+        if let error = settings.lastSyncError, !error.isEmpty {
+            return "Last sync error: \(error)"
+        }
+        if let lastSyncAt = settings.lastSyncAt, let date = appState.parseISO8601Date(lastSyncAt) {
+            return "Last synced \(date.formatted(date: .abbreviated, time: .shortened))"
+        }
+        return settings.syncEnabled ? "Waiting for first sync" : "Turn on sync in Discovery Settings."
     }
     
     public var body: some View {
@@ -205,6 +229,34 @@ public struct SettingsView: View {
                     )
                 }
                 
+                // Section: Discovery
+                Section {
+                    HStack(alignment: .top, spacing: Spacing.md) {
+                        Image(systemName: "sparkles")
+                            .foregroundStyle(accentOption.color)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(discoveryStatusTitle)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Theme.textPrimary)
+                            Text(discoveryStatusSubtitle)
+                                .font(.caption)
+                                .foregroundStyle(Theme.textSecondary)
+                        }
+                        Spacer()
+                    }
+                    .padding(.vertical, 2)
+
+                    Button {
+                        isShowingDiscoverySettings = true
+                    } label: {
+                        Label("Discovery Settings", systemImage: "slider.horizontal.3")
+                    }
+                } header: {
+                    Text("Discovery")
+                } footer: {
+                    Text("Builds private recommendations from your Navidrome listening history via ListenBrainz. Credentials are encrypted on your server and never stored on this phone.")
+                }
+
                 // Section: Appearance (accent picker)
                 Section {
                     VStack(alignment: .leading, spacing: Spacing.sm) {
@@ -319,6 +371,9 @@ public struct SettingsView: View {
                 }
             }
             .navigationTitle("Settings")
+            .task {
+                await appState.loadDiscoverySettings()
+            }
             #if os(iOS) && canImport(_PhotosUI_SwiftUI)
             .photosPicker(
                 isPresented: $isShowingPhotoPicker,
@@ -347,6 +402,14 @@ public struct SettingsView: View {
             }
             .sheet(isPresented: $isShowingChangePassword) {
                 ChangePasswordSheet()
+                    .environmentObject(appState)
+                    .environment(\.accentOption, accentOption)
+                    .tint(accentOption.color)
+            }
+            .sheet(isPresented: $isShowingDiscoverySettings, onDismiss: {
+                Task { await appState.loadDiscoverySettings() }
+            }) {
+                DiscoverySettingsView()
                     .environmentObject(appState)
                     .environment(\.accentOption, accentOption)
                     .tint(accentOption.color)

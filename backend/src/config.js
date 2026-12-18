@@ -54,6 +54,28 @@ export function parseDestinations(raw) {
   return map;
 }
 
+function positiveInt(raw, fallback) {
+  const parsed = parseInt(raw ?? '', 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+function normalizeBaseUrl(raw, fallback, label) {
+  const value = String(raw || fallback).trim().replace(/\/+$/, '');
+  let parsed;
+  try {
+    parsed = new URL(value);
+  } catch {
+    throw new Error(`${label} is not a valid URL.`);
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error(`${label} must use http or https.`);
+  }
+  if (parsed.username || parsed.password) {
+    throw new Error(`${label} must not contain embedded credentials.`);
+  }
+  return value;
+}
+
 export const config = {
   port: parseInt(e.PORT ?? '3000', 10),
   host: e.HOST ?? '0.0.0.0',
@@ -95,6 +117,38 @@ export const config = {
   destinations: {
     map: parseDestinations(e.DESTINATIONS),
     defaultId: e.DEFAULT_DESTINATION ?? '',
+  },
+
+  // Discovery: Navidrome listening history -> ListenBrainz -> recommendations.
+  discovery: {
+    keyFile: resolve(e.DISCOVERY_KEY_FILE ?? './data/discovery.key'),
+    secretKey: e.DISCOVERY_SECRET_KEY ?? '',
+    navidromeUrl: normalizeBaseUrl(
+      e.DISCOVERY_NAVIDROME_URL ?? e.NAVIDROME_URL,
+      'http://127.0.0.1:4533',
+      'NAVIDROME_URL'
+    ),
+    listenbrainzUrl: normalizeBaseUrl(
+      e.LISTENBRAINZ_API_URL,
+      'https://api.listenbrainz.org',
+      'LISTENBRAINZ_API_URL'
+    ),
+    labsUrl: normalizeBaseUrl(
+      e.LISTENBRAINZ_LABS_URL,
+      'https://labs.api.listenbrainz.org',
+      'LISTENBRAINZ_LABS_URL'
+    ),
+    syncIntervalMs: positiveInt(e.DISCOVERY_SYNC_INTERVAL_MS, 15 * 60_000),
+    backfillDays: positiveInt(e.DISCOVERY_BACKFILL_DAYS, 90),
+    backfillMax: positiveInt(e.DISCOVERY_BACKFILL_MAX, 5000),
+    recommendationTtlMs: positiveInt(e.DISCOVERY_RECOMMENDATION_TTL_MS, 6 * 60 * 60_000),
+    refreshCooldownMs: positiveInt(e.DISCOVERY_REFRESH_COOLDOWN_MS, 60_000),
+    appleCacheTtlMs: positiveInt(e.DISCOVERY_APPLE_CACHE_TTL_MS, 30 * 24 * 60 * 60_000),
+    appleNegativeCacheTtlMs: positiveInt(e.DISCOVERY_APPLE_NEGATIVE_TTL_MS, 24 * 60 * 60_000),
+    storefront: (e.DISCOVERY_STOREFRONT ?? 'us').trim().toLowerCase() || 'us',
+    similarAlgorithm:
+      e.DISCOVERY_SIMILAR_ALGORITHM ??
+      'session_based_days_7500_session_300_contribution_5_threshold_15_limit_50_skip_30_top_n_listeners_1000',
   },
 };
 

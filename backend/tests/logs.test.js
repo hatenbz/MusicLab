@@ -43,6 +43,8 @@ test('redact() masks bearer tokens, name=value secrets, and exact credentials', 
   assert.doesNotMatch(redact('Authorization: Bearer abcdefghijklmnop'), /abcdefghijklmnop/);
   assert.doesNotMatch(redact('token=topsecretvalue123'), /topsecretvalue123/);
   assert.doesNotMatch(redact('x super-secret-navidrome-pass y'), /super-secret-navidrome-pass/);
+  assert.doesNotMatch(redact('Authorization: Token lb-token-12345678'), /lb-token-12345678/);
+  assert.doesNotMatch(redact('x-nd-authorization: Bearer nd-jwt-12345678'), /nd-jwt-12345678/);
   assert.equal(redact('plain line'), 'plain line');
 });
 

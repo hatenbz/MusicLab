@@ -322,6 +322,10 @@ private struct SearchResultRow: View {
                             .font(.caption2)
                             .foregroundStyle(Theme.textTertiary)
                     }
+
+                    if appState.isItemInLibrary(item) {
+                        InLibraryBadge()
+                    }
                 }
             }
             

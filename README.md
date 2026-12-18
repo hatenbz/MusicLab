@@ -123,6 +123,22 @@ The app opens the import queue and displays download progress, including track p
 
 Completed downloads are organized into artist and album directories. Playlist imports also generate an order-preserving `.m3u8` file.
 
+## Discovery
+
+Optional, per-user recommendations built from your Navidrome listening history.
+
+1. Open **Settings → Discovery Settings** in the iOS app.
+2. Connect Navidrome (optional custom server URL if it runs on another machine, username, and password) and paste a ListenBrainz user token. The MetaBrainz account must have a verified email address before prompts can accept listens.
+3. Turn on listening history sync.
+
+The backend validates credentials, encrypts them at rest, and copies new Navidrome plays to ListenBrainz as listens. The first sync backfills up to 90 days (capped at 5,000 plays); later syncs run incrementally every 15 minutes and can also be triggered by pulling to refresh in the **Discover** tab. 30-second previews are never scrobbled.
+
+The Discover tab uses ListenBrainz Labs similar-recordings data to suggest Apple Music tracks, which can be previewed or downloaded like normal search results. Recommendations are cached for 6 hours per user.
+
+Leave the Navidrome URL blank to use the backend's configured `NAVIDROME_URL`/`DISCOVERY_NAVIDROME_URL`; each user can override it for their own Navidrome server.
+
+Credentials and tokens stay on the server and are never returned to the app or written to logs. Set `DISCOVERY_SECRET_KEY` to supply your own 32-byte encryption key, or let the backend generate `backend/data/discovery.key` (mode `0600`) on first start. See [backend/.env.example](backend/.env.example) for discovery tuning options.
+
 ## Features
 
 - Track, album, and playlist imports.
@@ -134,6 +150,7 @@ Completed downloads are organized into artist and album directories. Playlist im
 - Separate download queues per user.
 - Configurable concurrent jobs (`MAX_CONCURRENT_JOBS`, default `5`).
 - 30-second audio previews.
+- Private Discovery recommendations from Navidrome listening history via ListenBrainz.
 - Seven accent themes.
 - Foreground notifications and background job polling.
 - Queue management.

@@ -248,6 +248,7 @@ extension AppState {
             self.submittingTrackIds = []
             self.isSubmitting = false
             self.consecutivePollFailures = 0
+            self.resetDiscoveryState()
 
             self.loadDestination()
             self.loadNotificationJobHistory()
@@ -302,6 +303,7 @@ extension AppState {
         trackedActiveJobIds = []
         submittingTrackIds = []
         isSubmitting = false
+        resetDiscoveryState()
         authErrorMessage = reasonMessage
         persistConfig()
 

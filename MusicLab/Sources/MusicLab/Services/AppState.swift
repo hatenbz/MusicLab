@@ -56,14 +56,16 @@ public struct JobDisplayMetadata: Sendable, Equatable {
 
 public enum AppTab: Int, CaseIterable, Identifiable {
     case search = 0
-    case queue = 1
-    case settings = 2
+    case discover = 1
+    case queue = 2
+    case settings = 3
     
     public var id: Int { rawValue }
     
     public var title: String {
         switch self {
         case .search: return "Download"
+        case .discover: return "Discover"
         case .queue: return "Queue"
         case .settings: return "Settings"
         }
@@ -72,6 +74,7 @@ public enum AppTab: Int, CaseIterable, Identifiable {
     public var iconName: String {
         switch self {
         case .search: return "arrow.down.circle"
+        case .discover: return "sparkles"
         case .queue: return "list.bullet"
         case .settings: return "gearshape"
         }
@@ -194,6 +197,29 @@ public final class AppState: ObservableObject {
     @Published public var pendingSearchRequest: PendingSearchRequest? = nil
     /// Deep-linked import URL received while signed out; submitted after login.
     var pendingImportURL: String? = nil
+
+    // Discovery
+    @Published public var discoverySettings: DiscoverySettingsResponse? = nil
+    @Published public var discoveryRecommendations: [DiscoveryRecommendationItem] = []
+    @Published public var discoveryGeneratedAt: Date? = nil
+    @Published public var discoveryIsStale: Bool = false
+    @Published public var isLoadingDiscoverySettings: Bool = false
+    @Published public var isSavingDiscoverySettings: Bool = false
+    @Published public var isLoadingDiscoveryRecommendations: Bool = false
+    @Published public var isSyncingDiscovery: Bool = false
+    @Published public var discoveryErrorMessage: String? = nil
+    @Published public var discoverySettingsErrorMessage: String? = nil
+    @Published public var libraryIndex: LibraryIndexMatcher = LibraryIndexMatcher()
+    @Published public var isLoadingLibraryIndex: Bool = false
+    @Published public var discoveryStats: DiscoveryStatsResponse? = nil
+    @Published public var discoveryStatsRange: DiscoveryStatsRange = .thirtyDays
+    @Published public var isLoadingDiscoveryStats: Bool = false
+    @Published public var discoveryStatsErrorMessage: String? = nil
+    @Published public var discoveryReleases: [DiscoveryReleaseItem] = []
+    @Published public var discoveryReleasesGeneratedAt: Date? = nil
+    @Published public var discoveryReleasesIsStale: Bool = false
+    @Published public var isLoadingDiscoveryReleases: Bool = false
+    @Published public var discoveryReleasesErrorMessage: String? = nil
 
     // Authentication
     @Published public var currentUser: BackendUser? = nil

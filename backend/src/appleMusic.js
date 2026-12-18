@@ -209,6 +209,38 @@ export async function fetchCatalogMetadata(parsed, options = {}) {
   return { title, artistName, artworkUrl };
 }
 
+/**
+ * Fetch catalog song items (with preview URLs) by Apple Music track ids.
+ * Normalizes each resource to the same shape as other catalog items.
+ *
+ * @param {string[]} ids Apple Music song ids
+ * @param {string} [storefront]
+ * @param {{ token?: string, fetchImpl?: typeof fetch }} [options]
+ */
+export async function fetchCatalogSongs(ids, storefront = 'us', options = {}) {
+  const uniqueIds = [...new Set(
+    (Array.isArray(ids) ? ids : [])
+      .map((id) => String(id ?? '').trim())
+      .filter(Boolean)
+  )];
+  if (uniqueIds.length === 0) return [];
+
+  const sf = encodeURIComponent(storefront || 'us');
+  const results = [];
+  for (let i = 0; i < uniqueIds.length; i += 150) {
+    const batch = uniqueIds.slice(i, i + 150);
+    const url = `${AMP_BASE}/v1/catalog/${sf}/songs?ids=${batch
+      .map((id) => encodeURIComponent(id))
+      .join(',')}&l=en-US`;
+    const body = await ampJson(url, options);
+    for (const item of body?.data || []) {
+      const normalized = normalizeCatalogResource(item, 'song', storefront || 'us');
+      if (normalized) results.push(normalized);
+    }
+  }
+  return results;
+}
+
 /** Shared paginated track fetcher for both catalog albums and catalog playlists. */
 async function paginateTrackRelationship(
   storefront,

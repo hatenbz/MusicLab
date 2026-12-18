@@ -115,9 +115,15 @@ public struct ArtistDetailView: View {
                                                     .foregroundStyle(Theme.textPrimary)
                                                     .lineLimit(1)
 
-                                                Text("\(album.trackCount) tracks\(album.releaseDate.map { " • \($0.prefix(4))" } ?? "")")
-                                                    .font(.caption)
-                                                    .foregroundStyle(Theme.textSecondary)
+                                                HStack(spacing: Spacing.xs) {
+                                                    Text("\(album.trackCount) tracks\(album.releaseDate.map { " • \($0.prefix(4))" } ?? "")")
+                                                        .font(.caption)
+                                                        .foregroundStyle(Theme.textSecondary)
+
+                                                    if appState.isItemInLibrary(album) {
+                                                        InLibraryBadge()
+                                                    }
+                                                }
                                             }
 
                                             Spacer()

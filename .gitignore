@@ -19,6 +19,7 @@ backend/node_modules/
 backend/logs/
 backend/data/*.db
 backend/data/*.secret
+backend/data/*.key
 backend/data/*.db-journal
 *.log
 .env

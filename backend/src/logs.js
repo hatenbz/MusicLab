@@ -27,6 +27,11 @@ const MAX_LIMIT = 500;
 const SECRET_PATTERNS = [
   [/\bml_sess_[A-Za-z0-9_-]+\b/g, '[REDACTED]'],
   [/\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi, 'Bearer [REDACTED]'],
+  [/\bToken\s+[A-Za-z0-9._~+/=-]{8,}/gi, 'Token [REDACTED]'],
+  [
+    /\b(x-nd-authorization)(\s*[:=]\s*)(?:Bearer\s+)?[A-Za-z0-9._~+/=-]{8,}/gi,
+    '$1$2[REDACTED]'
+  ],
   [
     /\b(media-user-token|authorization-token|access-token|refresh-token|authorization|password|passwd|pwd|secret|api[-_]?key|bearer|token)(\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;"'}]+)/gi,
     '$1$2[REDACTED]'
@@ -41,6 +46,7 @@ function secretValues() {
   };
   push(config.navidrome.pass);
   push(config.navidrome.token);
+  push(config.discovery.secretKey);
   push(peekToken());
   return out;
 }

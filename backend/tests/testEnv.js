@@ -18,6 +18,8 @@ export function createTestEnv(prefix = 'musiclab-test-') {
 
   process.env.DB_PATH = join(dir, 'jobs.db');
   process.env.TOKEN_FILE = tokenFile;
+  process.env.DISCOVERY_KEY_FILE = join(dir, 'discovery.key');
+  delete process.env.DISCOVERY_SECRET_KEY;
 
   return { dir, dbPath: process.env.DB_PATH, tokenFile, token };
 }
