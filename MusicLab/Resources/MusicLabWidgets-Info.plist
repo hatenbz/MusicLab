@@ -7,9 +7,9 @@
 	<key>CFBundleIdentifier</key>
 	<string>com.nbz.MusicLab.MusicLabWidgets</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.6.0</string>
+	<string>2.0.0</string>
 	<key>CFBundleVersion</key>
-	<string>21</string>
+	<string>22</string>
 	<key>NSExtension</key>
 	<dict>
 		<key>NSExtensionPointIdentifier</key>
