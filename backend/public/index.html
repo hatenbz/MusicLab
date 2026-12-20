@@ -21,10 +21,10 @@
   <meta name="color-scheme" content="light dark">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="icon" type="image/png" href="apple-touch-icon.png">
+  <link rel="apple-touch-icon" id="apple-touch-icon-link" href="apple-touch-icon.png?v=2">
+  <link rel="icon" id="favicon-link" type="image/png" href="apple-touch-icon.png?v=2">
   <title>MusicLab</title>
-  <link rel="stylesheet" href="styles.css?v=13">
+  <link rel="stylesheet" href="styles.css?v=14">
 </head>
 <body>
   <!-- Sticky Frosted Navigation Bar -->
@@ -35,13 +35,18 @@
         <div class="brand-meta">
           <div class="brand-title-row">
             <h1>MusicLab</h1>
-            <span class="version-pill" id="app-version-pill">v1.2</span>
+            <span class="version-pill" id="app-version-pill">v2.0</span>
           </div>
           <p class="brand-sub" id="brand-subtitle">Apple Music Library Importer</p>
         </div>
       </div>
 
       <div class="topbar-actions">
+        <button class="ghost-pill-btn discover-topbar-btn" id="discover-btn" type="button" aria-haspopup="dialog" title="Personalized discovery" hidden>
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="m18.5 15.5.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></svg>
+          <span>Discover</span>
+        </button>
+
         <button class="status-pill" id="health-pill" type="button" aria-haspopup="dialog" title="Server health">
           <span class="status-dot"></span>
           <span class="status-label">Checking…</span>
@@ -225,6 +230,10 @@
       </span>
       <span>Queue</span>
     </button>
+    <button class="mobile-tab" data-tab="discover" type="button" aria-pressed="false" hidden>
+      <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="m18.5 15.5.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></svg>
+      <span>Discover</span>
+    </button>
     <button class="mobile-tab" data-tab="settings" type="button" aria-pressed="false">
       <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-3.5 3.6-6 8-6s8 2.5 8 6"/></svg>
       <span>Account</span>
@@ -295,6 +304,19 @@
     </div>
   </div>
 
+  <!-- Discovery Modal (For You, Releases, Stats) -->
+  <div class="modal-backdrop" id="discover-modal" role="dialog" aria-modal="true" aria-labelledby="discover-modal-title" hidden>
+    <div class="modal-sheet discover-sheet">
+      <div class="modal-sheet-header">
+        <h3 id="discover-modal-title">Discover</h3>
+        <button class="modal-close-btn" id="discover-modal-close" type="button" aria-label="Close">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="modal-sheet-body" id="discover-modal-body"></div>
+    </div>
+  </div>
+
   <!-- Job Detail Modal (Album Cover, Artist, Pipeline, Output Tracks, Logs) -->
   <div class="modal-backdrop" id="job-modal" role="dialog" aria-modal="true" aria-labelledby="job-modal-title" hidden>
     <div class="modal-sheet wide">
@@ -338,6 +360,6 @@
   </div>
 
   <input type="file" id="avatar-file-input" accept="image/*" hidden>
-  <script type="module" src="app.js?v=21"></script>
+  <script type="module" src="app.js?v=22"></script>
 </body>
 </html>

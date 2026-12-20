@@ -41,7 +41,24 @@ const state = {
   jobModalId: null,
   jobModalSig: '',
   activeModal: '',
-  authMode: 'login'
+  authMode: 'login',
+  discoverySettings: null,
+  discoverySettingsLoaded: false,
+  discoveryRecommendations: null,
+  discoveryRecommendationsError: '',
+  discoveryReleases: null,
+  discoveryReleasesError: '',
+  discoveryStats: null,
+  discoveryStatsError: '',
+  discoveryStatsRange: '30d',
+  discoveryTab: 'for-you',
+  discoverySelected: new Set(),
+  discoveryLoadingRecommendations: false,
+  discoveryLoadingReleases: false,
+  discoveryLoadingStats: false,
+  discoverySyncing: false,
+  libraryIndex: null,
+  libraryLoading: false
 };
 
 const $ = (id) => document.getElementById(id);
@@ -62,6 +79,7 @@ const els = {
   tokenToggle: $('token-toggle'),
   tokenSubmit: $('token-submit-btn'),
   authModeToggle: $('auth-mode-toggle'),
+  discoverBtn: $('discover-btn'),
   healthPill: $('health-pill'),
   healthPopover: $('health-popover'),
   healthPopoverBody: $('health-popover-body'),
@@ -117,6 +135,10 @@ const els = {
   detailModalTitle: $('detail-modal-title'),
   detailModalBody: $('detail-modal-body'),
   detailModalClose: $('detail-modal-close'),
+  discoverModal: $('discover-modal'),
+  discoverModalTitle: $('discover-modal-title'),
+  discoverModalBody: $('discover-modal-body'),
+  discoverModalClose: $('discover-modal-close'),
   jobModal: $('job-modal'),
   jobModalTitle: $('job-modal-title'),
   jobModalBody: $('job-modal-body'),
@@ -259,6 +281,66 @@ function statusBadge(value) {
   return el('span', { class: `status-badge ${value}`, text: stateLabel(value) });
 }
 
+function libraryBadge() {
+  return el('span', { class: 'library-badge', title: 'Already in your Navidrome library', text: 'In Library' });
+}
+
+function normalizeLibraryText(value) {
+  return String(value ?? '')
+    .toLowerCase()
+    .replace(/\s*[\(\[][^)\]]*[\)\]]\s*/g, ' ')
+    .replace(/\s*-\s*(single|ep)\s*$/i, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
+
+function libraryKey(artist, title) {
+  const a = normalizeLibraryText(artist);
+  const t = normalizeLibraryText(title);
+  return a && t ? `${a}|${t}` : '';
+}
+
+function itemInLibrary(item) {
+  const index = state.libraryIndex;
+  if (!index || !item) return false;
+  const key = libraryKey(item.artistName, item.title);
+  if (!key) return false;
+  if (item.type === 'song') return index.songKeys?.has(key) || false;
+  if (item.type === 'album') {
+    return index.albumKeys?.has(key) || (item.isSingle && index.songKeys?.has(key)) || false;
+  }
+  return false;
+}
+
+function discoveryVisible() {
+  return state.auth?.type === 'user' && Boolean(state.discoverySettings?.configured && state.discoverySettings?.syncEnabled);
+}
+
+function applyDiscoveryVisibility() {
+  const visible = discoveryVisible();
+  els.discoverBtn.hidden = !visible;
+  const mobileBtn = els.bottomTabs.querySelector('.mobile-tab[data-tab="discover"]');
+  if (mobileBtn) mobileBtn.hidden = !visible;
+  els.bottomTabs.classList.toggle('with-discover', visible);
+  if (!visible && state.activeModal === 'discover-modal') closeModal('discover-modal');
+}
+
+function resetDiscoveryState() {
+  state.discoverySettings = null;
+  state.discoverySettingsLoaded = false;
+  state.discoveryRecommendations = null;
+  state.discoveryRecommendationsError = '';
+  state.discoveryReleases = null;
+  state.discoveryReleasesError = '';
+  state.discoveryStats = null;
+  state.discoveryStatsError = '';
+  state.discoveryStatsRange = '30d';
+  state.discoveryTab = 'for-you';
+  state.discoverySelected = new Set();
+  state.libraryIndex = null;
+  applyDiscoveryVisibility();
+}
+
 /* ------------------------------------------------------------------ */
 /* Theme + account                                                     */
 /* ------------------------------------------------------------------ */
@@ -389,6 +471,7 @@ function setAuthMode(mode) {
 function clearSessionLocal() {
   state.token = '';
   state.auth = null;
+  resetDiscoveryState();
   localStorage.removeItem(TOKEN_KEY);
   stopPolling();
   if (state.avatarUrl) {
@@ -411,12 +494,15 @@ async function enterApp() {
   renderTopbarAccount();
   await loadAvatar();
   await loadDestinations();
+  await loadDiscoverySettings();
+  if (discoveryVisible()) loadLibraryIndex();
   await refreshJobs();
   checkHealth();
   startTimers();
 }
 
 async function connectWithToken(token) {
+  resetDiscoveryState();
   state.token = token.trim();
   await loadSession();
   localStorage.setItem(TOKEN_KEY, state.token);
@@ -428,6 +514,7 @@ async function loginWithPassword(username, password) {
     method: 'POST',
     body: JSON.stringify({ username, password })
   });
+  resetDiscoveryState();
   state.token = data.token;
   state.auth = { type: 'user', user: data.user };
   localStorage.setItem(TOKEN_KEY, state.token);
@@ -934,7 +1021,8 @@ function renderSearchItem(item) {
     el('div', { class: 'media-row-info' },
       el('div', { class: 'media-title-row' },
         el('span', { class: 'media-title', text: item.title || 'Untitled', title: item.title || '' }),
-        item.isExplicit ? el('span', { class: 'explicit-badge', text: 'E' }) : null
+        item.isExplicit ? el('span', { class: 'explicit-badge', text: 'E' }) : null,
+        itemInLibrary(item) ? libraryBadge() : null
       ),
       el('div', { class: 'media-sub', text: [item.artistName, stateLabel(item.type)].filter(Boolean).join(' · ') }),
       meta.length ? el('div', { class: 'media-meta', text: meta.join(' · ') }) : null
@@ -1060,7 +1148,7 @@ async function submitJob(url, name = '', opts = {}) {
     });
     state.queuedUrls.add(cleanUrl);
     updateResultButtons();
-    toast(`Queued “${job.name || name || 'item'}”`, 'ok');
+    if (!opts.quiet) toast(`Queued “${job.name || name || 'item'}”`, 'ok');
     if (!opts.keep) {
       els.urlInput.value = '';
       els.urlClear.hidden = true;
@@ -1069,7 +1157,7 @@ async function submitJob(url, name = '', opts = {}) {
       state.previewSeq += 1;
       hideLinkPreview();
     }
-    await refreshJobs();
+    if (!opts.skipRefresh) await refreshJobs();
     return true;
   } catch (err) {
     if (err.code === 'JOB_ALREADY_ACTIVE') {
@@ -1284,6 +1372,7 @@ function renderDetail(item) {
       el('div', { class: 'detail-title', text: item.title || 'Untitled' }),
       el('div', { class: 'detail-artist', text: item.artistName || '' }),
       meta.length ? el('div', { class: 'detail-sub', text: meta.join(' · ') }) : null,
+      itemInLibrary(item) ? libraryBadge() : null,
       el('div', { class: 'detail-actions-stack', style: 'margin-top:10px;' },
         el('div', { class: 'detail-action-row' },
           item.previewUrl ? previewButton(item) : null,
@@ -1321,7 +1410,10 @@ function renderDetail(item) {
         },
           artworkBox(album, 42),
           el('div', { class: 'media-row-info' },
-            el('div', { class: 'media-title', text: album.title }),
+            el('div', { class: 'media-title-row' },
+              el('span', { class: 'media-title', text: album.title }),
+              itemInLibrary(album) ? libraryBadge() : null
+            ),
             el('div', { class: 'media-sub', text: [album.releaseDate?.slice(0, 4), album.trackCount ? `${album.trackCount} tracks` : ''].filter(Boolean).join(' · ') })
           ),
           el('div', { class: 'media-row-actions' }, downloadButton(album, queued))
@@ -1350,7 +1442,8 @@ function renderDetail(item) {
         el('div', { class: 'media-row-info' },
           el('div', { class: 'media-title-row' },
             el('span', { class: 'media-title', text: track.title || 'Untitled' }),
-            track.isExplicit ? el('span', { class: 'explicit-badge', text: 'E' }) : null
+            track.isExplicit ? el('span', { class: 'explicit-badge', text: 'E' }) : null,
+            itemInLibrary({ ...track, type: 'song', artistName: track.artistName || item.artistName }) ? libraryBadge() : null
           ),
           el('div', { class: 'media-sub', text: [track.artistName, track.albumName, fmtDuration(track.durationInMillis)].filter(Boolean).join(' · ') })
         ),
@@ -1832,6 +1925,624 @@ els.jobModalClose.addEventListener('click', () => {
 });
 
 /* ------------------------------------------------------------------ */
+/* Discovery                                                           */
+/* ------------------------------------------------------------------ */
+
+function discoveryLoadingCard(message) {
+  return el('div', { class: 'empty-card compact' },
+    el('span', { class: 'spinner' }),
+    el('p', { class: 'empty-sub', text: message })
+  );
+}
+
+function discoveryErrorCard(message, action) {
+  return el('div', { class: 'empty-card compact' },
+    el('p', { class: 'empty-title', text: 'Discovery is unavailable' }),
+    el('p', { class: 'empty-sub', text: message }),
+    action || null
+  );
+}
+
+function applyLibraryIndex(data) {
+  state.libraryIndex = {
+    source: data?.source || 'none',
+    songKeys: new Set(data?.songKeys || []),
+    albumKeys: new Set(data?.albumKeys || [])
+  };
+}
+
+function clearDiscoveryContent() {
+  state.discoveryRecommendations = null;
+  state.discoveryRecommendationsError = '';
+  state.discoveryReleases = null;
+  state.discoveryReleasesError = '';
+  state.discoveryStats = null;
+  state.discoveryStatsError = '';
+  state.discoverySelected = new Set();
+  state.libraryIndex = null;
+}
+
+async function loadDiscoverySettings({ silent = true, render = false } = {}) {
+  if (!state.token || state.auth?.type !== 'user') {
+    state.discoverySettings = null;
+    state.discoverySettingsLoaded = true;
+    applyDiscoveryVisibility();
+    return null;
+  }
+  try {
+    const data = await api('discovery/settings');
+    state.discoverySettings = data;
+    state.discoverySettingsLoaded = true;
+    applyDiscoveryVisibility();
+    if (render && state.activeModal === 'settings-modal') renderSettings();
+    return data;
+  } catch (err) {
+    if (err.status === 401) handleExpired();
+    else if (!silent && err.status !== 403) toast(err.message || 'Could not load Discovery settings', 'err');
+    state.discoverySettingsLoaded = true;
+    applyDiscoveryVisibility();
+    return null;
+  }
+}
+
+async function loadLibraryIndex(forceRefresh = false) {
+  if (!discoveryVisible() || state.libraryLoading) return;
+  state.libraryLoading = true;
+  try {
+    const data = await api(`discovery/library-index${forceRefresh ? '?refresh=1' : ''}`);
+    applyLibraryIndex(data);
+    if (state.activeModal === 'discover-modal') renderDiscover();
+    if (!els.searchMetaBar.hidden) renderSearchResults();
+    if (state.activeModal === 'detail-modal' && state.detailItem) renderDetail(state.detailItem);
+  } catch (err) {
+    if (err.status === 401) handleExpired();
+  } finally {
+    state.libraryLoading = false;
+  }
+}
+
+async function loadDiscoveryRecommendations(forceRefresh = false) {
+  if (!discoveryVisible() || state.discoveryLoadingRecommendations) return;
+  state.discoveryLoadingRecommendations = true;
+  state.discoveryRecommendationsError = '';
+  renderDiscover();
+  try {
+    const data = await api(`discovery/recommendations${forceRefresh ? '?refresh=1' : ''}`);
+    state.discoveryRecommendations = data;
+    const valid = new Set((data.items || []).map((entry) => entry.id));
+    state.discoverySelected = new Set([...state.discoverySelected].filter((id) => valid.has(id)));
+  } catch (err) {
+    if (err.status === 401) {
+      handleExpired();
+    } else {
+      state.discoveryRecommendationsError = err.message || 'Could not load recommendations.';
+    }
+  } finally {
+    state.discoveryLoadingRecommendations = false;
+    renderDiscover();
+  }
+}
+
+async function loadDiscoveryReleases(forceRefresh = false) {
+  if (!discoveryVisible() || state.discoveryLoadingReleases) return;
+  state.discoveryLoadingReleases = true;
+  state.discoveryReleasesError = '';
+  renderDiscover();
+  try {
+    state.discoveryReleases = await api(`discovery/releases${forceRefresh ? '?refresh=1' : ''}`);
+  } catch (err) {
+    if (err.status === 401) {
+      handleExpired();
+    } else {
+      state.discoveryReleasesError = err.message || 'Could not load new releases.';
+    }
+  } finally {
+    state.discoveryLoadingReleases = false;
+    renderDiscover();
+  }
+}
+
+async function loadDiscoveryStats(range = state.discoveryStatsRange) {
+  if (!discoveryVisible() || state.discoveryLoadingStats) return;
+  state.discoveryStatsRange = range;
+  state.discoveryLoadingStats = true;
+  state.discoveryStatsError = '';
+  renderDiscover();
+  try {
+    state.discoveryStats = await api(`discovery/stats?range=${encodeURIComponent(range)}`);
+  } catch (err) {
+    if (err.status === 401) {
+      handleExpired();
+    } else {
+      state.discoveryStatsError = err.message || 'Could not load listening stats.';
+    }
+  } finally {
+    state.discoveryLoadingStats = false;
+    renderDiscover();
+  }
+}
+
+function ensureDiscoveryTabData(forceRefresh = false) {
+  if (!discoveryVisible() || state.activeModal !== 'discover-modal') return;
+  if (state.discoveryTab === 'for-you' && state.discoveryRecommendations == null) {
+    loadDiscoveryRecommendations(forceRefresh);
+  } else if (state.discoveryTab === 'releases' && state.discoveryReleases == null) {
+    loadDiscoveryReleases(forceRefresh);
+  } else if (state.discoveryTab === 'stats' && state.discoveryStats == null) {
+    loadDiscoveryStats();
+  } else if (forceRefresh) {
+    if (state.discoveryTab === 'for-you') loadDiscoveryRecommendations(forceRefresh);
+    else if (state.discoveryTab === 'releases') loadDiscoveryReleases(forceRefresh);
+    else loadDiscoveryStats();
+  }
+}
+
+async function syncDiscovery() {
+  if (!discoveryVisible() || state.discoverySyncing) return;
+  state.discoverySyncing = true;
+  renderDiscover();
+  if (state.activeModal === 'settings-modal') renderSettings();
+  try {
+    const data = await api('discovery/sync', { method: 'POST' });
+    state.discoverySettings = data.settings || state.discoverySettings;
+    applyDiscoveryVisibility();
+    clearDiscoveryContent();
+    toast(data.synced > 0
+      ? `Synced ${data.synced} listen${data.synced === 1 ? '' : 's'}`
+      : 'Listening history is up to date', 'ok');
+    loadLibraryIndex(true);
+    ensureDiscoveryTabData();
+  } catch (err) {
+    if (err.status === 401) handleExpired();
+    else toast(err.message || 'Discovery sync failed', 'err');
+  } finally {
+    state.discoverySyncing = false;
+    renderDiscover();
+    if (state.activeModal === 'settings-modal') renderSettings();
+  }
+}
+
+async function dismissRecommendation(entry) {
+  if (!entry || !state.discoveryRecommendations?.items) return;
+  const previous = state.discoveryRecommendations.items;
+  state.discoveryRecommendations = {
+    ...state.discoveryRecommendations,
+    items: previous.filter((item) => item.id !== entry.id)
+  };
+  state.discoverySelected.delete(entry.id);
+  renderDiscover();
+  try {
+    await api('discovery/dismiss', {
+      method: 'POST',
+      body: JSON.stringify({
+        recordingMbid: entry.recordingMbid || entry.id,
+        appleTrackId: entry.appleTrackId || null
+      })
+    });
+    toast(`Hidden “${entry.item?.title || 'track'}”`, 'info');
+  } catch (err) {
+    state.discoveryRecommendations = { ...state.discoveryRecommendations, items: previous };
+    if (err.status === 401) handleExpired();
+    else toast(err.message || 'Could not hide track', 'err');
+    renderDiscover();
+  }
+}
+
+async function downloadSelectedRecommendations(button) {
+  const entries = (state.discoveryRecommendations?.items || []).filter((entry) => state.discoverySelected.has(entry.id));
+  if (!entries.length) {
+    toast('Select at least one recommendation first', 'info');
+    return;
+  }
+  button.disabled = true;
+  let queued = 0;
+  try {
+    for (const entry of entries) {
+      const item = { ...entry.item, type: 'song' };
+      const ok = await submitJob(item.appleMusicUrl, `${item.artistName} — ${item.title}`, {
+        artistName: item.artistName,
+        artworkUrl: item.artworkUrl,
+        keep: true,
+        quiet: true,
+        skipRefresh: true
+      });
+      if (ok) queued += 1;
+    }
+    if (queued > 0) {
+      state.discoverySelected.clear();
+      toast(`Queued ${queued} recommendation${queued === 1 ? '' : 's'}`, 'ok');
+      await refreshJobs();
+      renderDiscover();
+    }
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function openDiscover() {
+  if (!discoveryVisible()) {
+    toast('Set up Discovery in Account settings first', 'info');
+    openSettings();
+    return;
+  }
+  state.discoveryTab = 'for-you';
+  openModal('discover-modal');
+  renderDiscover();
+  ensureDiscoveryTabData();
+}
+
+function renderDiscover() {
+  if (state.activeModal !== 'discover-modal') return;
+  const body = els.discoverModalBody;
+  body.replaceChildren();
+  if (!discoveryVisible()) {
+    body.append(discoveryErrorCard('Discovery requires a signed-in user account with sync enabled.',
+      el('button', { class: 'primary-btn', type: 'button', text: 'Open Settings', onclick: openSettings })
+    ));
+    return;
+  }
+
+  const settings = state.discoverySettings || {};
+  const statusBits = [
+    `${settings.scrobbleCount || 0} listens synced`,
+    settings.syncIntervalSeconds ? `auto every ${Math.round(settings.syncIntervalSeconds / 60)} min` : ''
+  ].filter(Boolean);
+  const statusSub = [
+    settings.lastSyncStatus ? `Last sync: ${stateLabel(settings.lastSyncStatus)} ${relativeTime(settings.lastSyncAt)}`.trim() : 'Not synced yet',
+    ...statusBits
+  ].join(' · ');
+
+  body.append(el('div', { class: 'discover-status-card' },
+    el('div', { class: 'discover-status-main' },
+      el('div', { class: 'discover-status-title', text: settings.configured ? 'Discovery is active' : 'Discovery needs setup' }),
+      el('div', { class: 'discover-status-sub', text: statusSub }),
+      settings.lastSyncError ? el('div', { class: 'discover-status-error', text: settings.lastSyncError }) : null
+    ),
+    el('div', { class: 'discover-status-actions' },
+      el('button', {
+        class: 'micro-action-btn accent',
+        type: 'button',
+        text: state.discoverySyncing ? 'Syncing…' : 'Sync Now',
+        disabled: state.discoverySyncing,
+        onclick: syncDiscovery
+      }),
+      el('button', {
+        class: 'micro-action-btn',
+        type: 'button',
+        text: 'Refresh',
+        disabled: state.discoverySyncing,
+        onclick: () => ensureDiscoveryTabData(true)
+      })
+    )
+  ));
+
+  const tabs = el('div', { class: 'segmented-control discover-tabs', role: 'tablist', 'aria-label': 'Discovery sections' });
+  for (const [value, label] of [['for-you', 'For You'], ['releases', 'Releases'], ['stats', 'Stats']]) {
+    const active = state.discoveryTab === value;
+    tabs.append(el('button', {
+      class: `seg-btn${active ? ' active' : ''}`,
+      type: 'button',
+      role: 'tab',
+      'aria-selected': String(active),
+      text: label,
+      onclick: () => {
+        if (state.discoveryTab === value) return;
+        state.discoveryTab = value;
+        renderDiscover();
+        ensureDiscoveryTabData();
+      }
+    }));
+  }
+  body.append(tabs);
+
+  if (state.discoveryTab === 'for-you') renderRecommendationsSection(body);
+  else if (state.discoveryTab === 'releases') renderReleasesSection(body);
+  else renderStatsSection(body);
+}
+
+function renderRecommendationsSection(body) {
+  const data = state.discoveryRecommendations;
+  const items = data?.items || [];
+  const allSelected = items.length > 0 && items.every((entry) => state.discoverySelected.has(entry.id));
+  const head = el('div', { class: 'discover-section-head' },
+    el('div', {},
+      el('h4', { text: 'For You' }),
+      el('div', { class: 'discover-section-meta', text: data
+        ? `${items.length} recommendations from ${data.seedCount || items.length} listens${data.stale ? ' · cached' : ''}`
+        : 'Personalized from your listening history' })
+    ),
+    el('div', { class: 'discover-section-actions' },
+      el('button', {
+        class: 'micro-action-btn',
+        type: 'button',
+        text: allSelected ? 'Deselect All' : 'Select All',
+        onclick: () => {
+          state.discoverySelected = allSelected ? new Set() : new Set(items.map((entry) => entry.id));
+          renderDiscover();
+        }
+      }),
+      el('button', {
+        class: 'micro-action-btn accent',
+        type: 'button',
+        text: `Download Selected (${state.discoverySelected.size})`,
+        disabled: state.discoverySelected.size === 0,
+        onclick: (event) => downloadSelectedRecommendations(event.currentTarget)
+      })
+    )
+  );
+  body.append(head);
+
+  if (state.discoveryLoadingRecommendations && !data) {
+    body.append(discoveryLoadingCard('Building recommendations from your listening history…'));
+    return;
+  }
+  if (state.discoveryRecommendationsError && !data) {
+    body.append(discoveryErrorCard(state.discoveryRecommendationsError,
+      el('button', {
+        class: 'primary-btn',
+        type: 'button',
+        text: 'Try Again',
+        onclick: () => loadDiscoveryRecommendations()
+      })
+    ));
+    return;
+  }
+  if (!items.length) {
+    body.append(discoveryErrorCard('No recommendations yet. Sync your listening history and try again.',
+      el('button', {
+        class: 'primary-btn',
+        type: 'button',
+        text: 'Sync Now',
+        onclick: syncDiscovery
+      })
+    ));
+    return;
+  }
+
+  const list = el('div', { class: 'discover-list' });
+  for (const entry of items) {
+    const item = { ...entry.item, type: 'song' };
+    const seed = [entry.seedArtist, entry.seedTitle].filter(Boolean).join(' — ');
+    const check = el('input', {
+      class: 'discover-check',
+      type: 'checkbox',
+      title: 'Select for download',
+      checked: state.discoverySelected.has(entry.id),
+      onchange: (event) => {
+        if (event.target.checked) state.discoverySelected.add(entry.id);
+        else state.discoverySelected.delete(entry.id);
+        renderDiscover();
+      }
+    });
+    list.append(el('div', {
+      class: 'discover-row clickable',
+      onclick: (event) => {
+        if (event.target.closest('button, input, label')) return;
+        openDetail(item);
+      }
+    },
+      check,
+      artworkBox(item, 46),
+      el('div', { class: 'media-row-info' },
+        el('div', { class: 'media-title-row' },
+          el('span', { class: 'media-title', text: item.title || 'Untitled', title: item.title || '' }),
+          item.isExplicit ? el('span', { class: 'explicit-badge', text: 'E' }) : null,
+          itemInLibrary(item) ? libraryBadge() : null
+        ),
+        el('div', { class: 'media-sub', text: item.artistName || '' }),
+        el('div', { class: 'media-meta', text: seed ? `Similar to ${seed}` : 'Recommended for you' })
+      ),
+      el('div', { class: 'media-row-actions' },
+        item.previewUrl ? previewButton(item) : null,
+        el('button', {
+          class: 'micro-action-btn hidden-reco-btn',
+          type: 'button',
+          text: 'Not Interested',
+          title: 'Hide this recommendation',
+          onclick: (event) => {
+            event.stopPropagation();
+            dismissRecommendation(entry);
+          }
+        }),
+        downloadButton(item, state.queuedUrls.has(item.appleMusicUrl))
+      )
+    ));
+  }
+  body.append(list);
+}
+
+function renderReleasesSection(body) {
+  const data = state.discoveryReleases;
+  const items = data?.items || [];
+  body.append(el('div', { class: 'discover-section-head' },
+    el('div', {},
+      el('h4', { text: 'Release Radar' }),
+      el('div', { class: 'discover-section-meta', text: data
+        ? `${items.length} releases from ${data.artistCount || 0} artists · last ${data.windowDays || 90} days${data.stale ? ' · cached' : ''}`
+        : 'New music from artists you listen to' })
+    ),
+    el('div', { class: 'discover-section-actions' },
+      el('button', {
+        class: 'micro-action-btn',
+        type: 'button',
+        text: 'Refresh',
+        onclick: () => loadDiscoveryReleases(true)
+      })
+    )
+  ));
+
+  if (state.discoveryLoadingReleases && !data) {
+    body.append(discoveryLoadingCard('Searching Apple Music for new releases…'));
+    return;
+  }
+  if (state.discoveryReleasesError && !data) {
+    body.append(discoveryErrorCard(state.discoveryReleasesError,
+      el('button', {
+        class: 'primary-btn',
+        type: 'button',
+        text: 'Try Again',
+        onclick: () => loadDiscoveryReleases()
+      })
+    ));
+    return;
+  }
+  if (!items.length) {
+    body.append(discoveryErrorCard('No recent releases found for your top artists yet.'));
+    return;
+  }
+
+  const list = el('div', { class: 'discover-list' });
+  for (const entry of items) {
+    const item = { ...entry.item, type: 'album' };
+    list.append(el('div', {
+      class: 'discover-row clickable',
+      onclick: (event) => {
+        if (event.target.closest('button, input, label')) return;
+        openDetail(item);
+      }
+    },
+      artworkBox(item, 46),
+      el('div', { class: 'media-row-info' },
+        el('div', { class: 'media-title-row' },
+          el('span', { class: 'media-title', text: item.title || 'Untitled', title: item.title || '' }),
+          itemInLibrary(item) ? libraryBadge() : null
+        ),
+        el('div', { class: 'media-sub', text: [item.artistName, entry.matchedArtist].filter(Boolean).join(' · ') }),
+        el('div', { class: 'media-meta', text: [entry.isSingle ? 'Single' : 'Album', entry.releaseDate?.slice(0, 10)].filter(Boolean).join(' · ') })
+      ),
+      el('div', { class: 'media-row-actions' },
+        item.previewUrl ? previewButton(item) : null,
+        downloadButton(item, state.queuedUrls.has(item.appleMusicUrl))
+      )
+    ));
+  }
+  body.append(list);
+}
+
+function renderStatsSection(body) {
+  const ranges = [['7d', '7D'], ['30d', '30D'], ['90d', '90D'], ['all', 'All']];
+  const controls = el('div', { class: 'segmented-control' });
+  for (const [value, label] of ranges) {
+    const active = state.discoveryStatsRange === value;
+    controls.append(el('button', {
+      class: `seg-btn${active ? ' active' : ''}`,
+      type: 'button',
+      text: label,
+      onclick: () => {
+        if (state.discoveryStatsRange === value && state.discoveryStats) return;
+        loadDiscoveryStats(value);
+      }
+    }));
+  }
+  body.append(el('div', { class: 'discover-section-head' },
+    el('div', {},
+      el('h4', { text: 'Listening Stats' }),
+      el('div', { class: 'discover-section-meta', text: 'From your synced Navidrome history' })
+    ),
+    el('div', { class: 'discover-section-actions' },
+      controls,
+      el('button', { class: 'micro-action-btn', type: 'button', text: 'Refresh', onclick: () => loadDiscoveryStats() })
+    )
+  ));
+
+  if (state.discoveryLoadingStats && !state.discoveryStats) {
+    body.append(discoveryLoadingCard('Calculating your listening stats…'));
+    return;
+  }
+  if (state.discoveryStatsError && !state.discoveryStats) {
+    body.append(discoveryErrorCard(state.discoveryStatsError,
+      el('button', {
+        class: 'primary-btn',
+        type: 'button',
+        text: 'Try Again',
+        onclick: () => loadDiscoveryStats()
+      })
+    ));
+    return;
+  }
+  const stats = state.discoveryStats;
+  if (!stats) {
+    body.append(discoveryErrorCard('No listening stats yet. Sync your history first.',
+      el('button', { class: 'primary-btn', type: 'button', text: 'Sync Now', onclick: syncDiscovery })
+    ));
+    return;
+  }
+
+  const hours = Math.round((stats.totalDurationMs || 0) / 360000) / 10;
+  const grid = el('div', { class: 'discovery-stat-grid' });
+  for (const [value, label] of [
+    [String(stats.currentStreak || 0), 'Day streak'],
+    [String(stats.longestStreak || 0), 'Longest streak'],
+    [String(stats.totalListens || 0), 'Listens'],
+    [String(stats.uniqueTracks || 0), 'Unique tracks'],
+    [String(stats.uniqueArtists || 0), 'Artists'],
+    [`${hours}h`, 'Time listened']
+  ]) {
+    grid.append(el('div', { class: 'stat-card' },
+      el('div', { class: 'stat-value', text: value }),
+      el('div', { class: 'stat-label', text: label })
+    ));
+  }
+  body.append(grid);
+
+  const activity = stats.dailyActivity || [];
+  if (activity.length) {
+    body.append(el('div', { class: 'inset-section-title', text: 'Daily activity' }));
+    const max = Math.max(...activity.map((day) => day.count || 0), 1);
+    const chart = el('div', { class: 'chart-card' });
+    for (const day of activity) {
+      const count = day.count || 0;
+      const label = day.date ? String(day.date).slice(5) : '';
+      chart.append(el('div', { class: 'chart-day', title: `${day.date || ''}: ${count}` },
+        el('span', { class: 'chart-count', text: String(count) }),
+        el('div', { class: 'chart-track' },
+          el('div', { class: 'chart-bar', style: `height:${Math.max(3, Math.round((count / max) * 100))}%` })
+        ),
+        el('span', { class: 'chart-label', text: label })
+      ));
+    }
+    body.append(chart);
+  }
+
+  const lists = el('div', {
+    class: 'inset-card',
+    style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;'
+  });
+  const topArtists = el('div', {});
+  const topTracks = el('div', {});
+  topArtists.append(el('div', { class: 'inset-section-title', text: 'Top Artists' }));
+  topTracks.append(el('div', { class: 'inset-section-title', text: 'Top Tracks' }));
+
+  for (const [index, artist] of (stats.topArtists || []).slice(0, 10).entries()) {
+    topArtists.append(el('div', { class: 'discovery-mini-row' },
+      el('span', { class: 'discovery-rank', text: String(index + 1) }),
+      el('div', { class: 'discovery-mini-main' },
+        el('div', { class: 'discovery-mini-title', text: artist.artist || 'Unknown artist' }),
+        el('div', { class: 'discovery-mini-sub', text: `${Math.round((artist.totalDurationMs || 0) / 3600000 * 10) / 10}h listened` })
+      ),
+      el('span', { class: 'discovery-mini-count', text: String(artist.playCount || 0) })
+    ));
+  }
+  for (const [index, track] of (stats.topTracks || []).slice(0, 10).entries()) {
+    topTracks.append(el('div', { class: 'discovery-mini-row' },
+      el('span', { class: 'discovery-rank', text: String(index + 1) }),
+      el('div', { class: 'discovery-mini-main' },
+        el('div', { class: 'discovery-mini-title', text: track.title || 'Untitled' }),
+        el('div', { class: 'discovery-mini-sub', text: track.artist || '' })
+      ),
+      el('span', { class: 'discovery-mini-count', text: String(track.playCount || 0) })
+    ));
+  }
+  if (!(stats.topArtists || []).length) topArtists.append(el('p', { class: 'empty-sub', text: 'No artist data yet.' }));
+  if (!(stats.topTracks || []).length) topTracks.append(el('p', { class: 'empty-sub', text: 'No track data yet.' }));
+  lists.append(topArtists, topTracks);
+  body.append(lists);
+}
+
+els.discoverBtn.addEventListener('click', openDiscover);
+els.discoverModalClose.addEventListener('click', () => closeModal('discover-modal'));
+
+/* ------------------------------------------------------------------ */
 /* Settings modal                                                      */
 /* ------------------------------------------------------------------ */
 
@@ -1845,9 +2556,220 @@ const ACCENTS = [
   ['indigo', 'Indigo', '#5856d6']
 ];
 
+function renderDiscoverySettings(body) {
+  body.append(el('div', { class: 'inset-section-title', text: 'Discovery' }));
+
+  if (!currentUser()) {
+    body.append(el('div', { class: 'empty-card compact' },
+      el('p', { class: 'empty-sub', text: 'Discovery requires a signed-in user account. Sign in with your username and password to configure personalized recommendations, Release Radar, and listening stats.' })
+    ));
+    return;
+  }
+
+  if (!state.discoverySettingsLoaded) {
+    body.append(discoveryLoadingCard('Loading Discovery settings…'));
+    return;
+  }
+
+  const settings = state.discoverySettings || {
+    configured: false,
+    syncEnabled: false,
+    navidrome: {},
+    listenbrainz: {}
+  };
+  const card = el('div', { class: 'inset-card' });
+  const rows = [
+    ['Navidrome', settings.navidrome?.configured ? `@${settings.navidrome.username || ''}` : 'Not connected'],
+    ['ListenBrainz', settings.listenbrainz?.configured ? `@${settings.listenbrainz.username || ''}` : 'Not connected'],
+    ['Sync', settings.syncEnabled ? 'Enabled' : 'Disabled'],
+    ['Last sync', settings.lastSyncAt ? `${stateLabel(settings.lastSyncStatus || 'ok')} ${relativeTime(settings.lastSyncAt)}`.trim() : 'Never'],
+    ['Scrobbles', String(settings.scrobbleCount || 0)],
+    ['Storefront', settings.storefront || 'us']
+  ];
+  for (const [label, value] of rows) {
+    card.append(el('div', { class: 'kv-row' },
+      el('span', { class: 'kv-label', text: label }),
+      el('span', { class: 'kv-val', text: value })
+    ));
+  }
+  if (settings.lastSyncError) {
+    card.append(el('p', { class: 'discovery-form-help', style: 'color:var(--red);', text: settings.lastSyncError }));
+  }
+
+  const navUrl = el('input', {
+    id: 'discovery-nav-url',
+    class: 'apple-input',
+    type: 'url',
+    autocomplete: 'off',
+    spellcheck: false,
+    placeholder: 'https://music.example.com',
+    value: settings.navidrome?.url || ''
+  });
+  const navUser = el('input', {
+    id: 'discovery-nav-user',
+    class: 'apple-input',
+    type: 'text',
+    autocomplete: 'off',
+    autocapitalize: 'none',
+    spellcheck: false,
+    placeholder: settings.navidrome?.username || 'Navidrome username',
+    value: settings.navidrome?.username || ''
+  });
+  const navPass = el('input', {
+    id: 'discovery-nav-pass',
+    class: 'apple-input',
+    type: 'password',
+    autocomplete: 'new-password',
+    placeholder: 'Leave blank to keep current password'
+  });
+  const lbToken = el('input', {
+    id: 'discovery-lb-token',
+    class: 'apple-input',
+    type: 'password',
+    autocomplete: 'off',
+    spellcheck: false,
+    placeholder: settings.listenbrainz?.configured ? 'Leave blank to keep current token' : 'ListenBrainz user token'
+  });
+  const syncToggle = el('input', {
+    id: 'discovery-sync-toggle',
+    type: 'checkbox',
+    checked: Boolean(settings.syncEnabled)
+  });
+
+  card.append(el('div', { class: 'inset-section-title', text: 'Connections' }));
+  card.append(el('div', { class: 'discovery-fields' },
+    el('div', { class: 'discovery-field full' },
+      el('label', { for: 'discovery-nav-url', text: 'Navidrome URL (optional)' }),
+      navUrl
+    ),
+    el('div', { class: 'discovery-field' },
+      el('label', { for: 'discovery-nav-user', text: 'Navidrome username' }),
+      navUser
+    ),
+    el('div', { class: 'discovery-field' },
+      el('label', { for: 'discovery-nav-pass', text: 'Navidrome password' }),
+      navPass
+    ),
+    el('div', { class: 'discovery-field full' },
+      el('label', { for: 'discovery-lb-token', text: 'ListenBrainz token' }),
+      lbToken
+    )
+  ));
+  card.append(el('label', { class: 'switch-row', for: 'discovery-sync-toggle' },
+    el('span', {},
+      el('div', { class: 'kv-label', text: 'Sync listening history' }),
+      el('div', { class: 'discovery-form-help', text: 'Imports Navidrome scrobbles in the background' })
+    ),
+    syncToggle
+  ));
+  card.append(el('p', { class: 'discovery-form-help', text: 'Credentials are encrypted on the server and never shown again. Leave secret fields blank to keep what is already saved.' }));
+
+  card.append(el('div', { class: 'discovery-form-actions' },
+    el('button', {
+      class: 'primary-btn',
+      type: 'button',
+      text: 'Save Discovery',
+      onclick: async (event) => {
+        const button = event.currentTarget;
+        const payload = {};
+        const currentUrl = settings.navidrome?.url || '';
+        const nextUrl = navUrl.value.trim();
+        if (nextUrl !== currentUrl) payload.navidromeUrl = nextUrl || null;
+
+        const currentNavUser = settings.navidrome?.username || '';
+        const nextNavUser = navUser.value.trim();
+        const nextNavPass = navPass.value;
+        if (nextNavUser !== currentNavUser && !nextNavPass) {
+          toast('Enter the Navidrome password when changing the username', 'err');
+          return;
+        }
+        if (nextNavPass) {
+          if (!nextNavUser && !currentNavUser) {
+            toast('Enter a Navidrome username with the password', 'err');
+            return;
+          }
+          payload.navidromeUsername = nextNavUser || currentNavUser;
+          payload.navidromePassword = nextNavPass;
+        }
+
+        const nextToken = lbToken.value.trim();
+        if (nextToken) payload.listenBrainzToken = nextToken;
+        if (syncToggle.checked !== Boolean(settings.syncEnabled)) payload.syncEnabled = syncToggle.checked;
+        if (Object.keys(payload).length === 0) {
+          toast('No Discovery changes to save', 'info');
+          return;
+        }
+
+        const credentialsChanged = Boolean(
+          payload.navidromeUsername || payload.navidromePassword || payload.listenBrainzToken ||
+          Object.prototype.hasOwnProperty.call(payload, 'navidromeUrl')
+        );
+        button.disabled = true;
+        button.textContent = 'Saving…';
+        try {
+          const data = await api('discovery/settings', {
+            method: 'PUT',
+            body: JSON.stringify(payload)
+          });
+          state.discoverySettings = data;
+          state.discoverySettingsLoaded = true;
+          if (credentialsChanged) clearDiscoveryContent();
+          applyDiscoveryVisibility();
+          toast('Discovery settings saved', 'ok');
+          renderSettings();
+          if (discoveryVisible()) loadLibraryIndex(true);
+          if (state.activeModal === 'discover-modal') {
+            renderDiscover();
+            ensureDiscoveryTabData();
+          }
+        } catch (err) {
+          if (err.status === 401) handleExpired();
+          else toast(err.message || 'Could not save Discovery settings', 'err');
+          button.disabled = false;
+          button.textContent = 'Save Discovery';
+        }
+      }
+    }),
+    el('button', {
+      class: 'tinted-btn',
+      type: 'button',
+      text: state.discoverySyncing ? 'Syncing…' : 'Sync Now',
+      disabled: state.discoverySyncing,
+      onclick: syncDiscovery
+    }),
+    el('button', {
+      class: 'destructive-btn',
+      type: 'button',
+      text: 'Disconnect',
+      onclick: async (event) => {
+        if (!confirm('Disconnect Discovery and delete your synced listening history?')) return;
+        const button = event.currentTarget;
+        button.disabled = true;
+        try {
+          const data = await api('discovery/settings', { method: 'DELETE' });
+          state.discoverySettings = data;
+          clearDiscoveryContent();
+          applyDiscoveryVisibility();
+          if (state.activeModal === 'discover-modal') closeModal('discover-modal');
+          renderSettings();
+          toast('Discovery disconnected', 'info');
+        } catch (err) {
+          if (err.status === 401) handleExpired();
+          else toast(err.message || 'Could not disconnect Discovery', 'err');
+          button.disabled = false;
+        }
+      }
+    })
+  ));
+  body.append(card);
+}
+
 function openSettings() {
   renderSettings();
   openModal('settings-modal');
+  if (state.auth?.type === 'user' && !state.discoverySettingsLoaded) {
+    loadDiscoverySettings({ render: true });
+  }
 }
 
 function renderSettings() {
@@ -1910,6 +2832,8 @@ function renderSettings() {
       )
     )
   ));
+
+  renderDiscoverySettings(body);
 
   body.append(el('div', { class: 'inset-section-title', text: 'Account' }));
 
@@ -2074,6 +2998,7 @@ function closeModal(id) {
   if (modal) modal.hidden = true;
   if (state.activeModal === id) state.activeModal = '';
   if (id === 'health-popover') state.healthOpen = false;
+  if (id === 'discover-modal') setMobileTab(state.activeTab || 'add', false);
   if (id === 'job-modal') state.jobModalId = null;
   if (!document.querySelector('.modal-backdrop:not([hidden])')) {
     document.body.style.overflow = '';
@@ -2081,10 +3006,10 @@ function closeModal(id) {
 }
 
 function closeAllModals() {
-  for (const id of ['detail-modal', 'job-modal', 'settings-modal', 'health-popover']) closeModal(id);
+  for (const id of ['detail-modal', 'discover-modal', 'job-modal', 'settings-modal', 'health-popover']) closeModal(id);
 }
 
-for (const id of ['detail-modal', 'job-modal', 'settings-modal', 'health-popover']) {
+for (const id of ['detail-modal', 'discover-modal', 'job-modal', 'settings-modal', 'health-popover']) {
   const modal = $(id);
   if (!modal) continue;
   modal.addEventListener('click', (event) => {
@@ -2121,7 +3046,7 @@ function handleLayoutChange() {
 }
 
 function setMobileTab(tab, scroll = true) {
-  state.activeTab = tab === 'settings' ? state.activeTab : tab;
+  state.activeTab = tab === 'settings' || tab === 'discover' ? state.activeTab : tab;
   const desktop = window.matchMedia('(min-width: 980px)').matches;
   if (desktop) {
     els.panelAdd.style.display = 'flex';
@@ -2130,6 +3055,8 @@ function setMobileTab(tab, scroll = true) {
   }
   if (tab === 'settings') {
     openSettings();
+  } else if (tab === 'discover') {
+    openDiscover();
   } else {
     els.panelAdd.style.display = tab === 'add' ? 'flex' : 'none';
     els.panelQueue.style.display = tab === 'queue' ? 'flex' : 'none';

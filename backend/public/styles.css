@@ -655,6 +655,14 @@ a:hover {
   cursor: default;
 }
 
+.discover-topbar-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent);
+  background: var(--accent-tint);
+}
+
 .link-btn {
   font-size: 13px;
   font-weight: 500;
@@ -1137,6 +1145,298 @@ a:hover {
 .micro-action-btn.accent {
   color: var(--accent);
   background: var(--accent-tint);
+}
+
+/* ==========================================================================
+   Discovery
+   ========================================================================== */
+
+.modal-sheet.discover-sheet {
+  max-width: 780px;
+}
+
+.discover-status-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: var(--card);
+  box-shadow: var(--shadow-card);
+}
+.discover-status-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.discover-status-title {
+  font-size: 14px;
+  font-weight: 700;
+}
+.discover-status-sub {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+.discover-status-error {
+  font-size: 12.5px;
+  color: var(--red);
+}
+.discover-status-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.discover-tabs {
+  max-width: 100%;
+}
+
+.discover-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.discover-section-head h4 {
+  font-size: 15px;
+  font-weight: 700;
+}
+.discover-section-meta {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.discover-section-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.discover-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.discover-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border-radius: var(--radius-md);
+  background: var(--card);
+  box-shadow: var(--shadow-card);
+  min-width: 0;
+}
+.discover-row.clickable {
+  cursor: pointer;
+}
+.discover-row .media-row-info {
+  min-width: 0;
+  flex: 1;
+}
+.discover-check {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+  accent-color: var(--accent);
+}
+.hidden-reco-btn {
+  color: var(--text-secondary);
+  background: var(--fill);
+  font-size: 12px;
+}
+.hidden-reco-btn:hover {
+  color: var(--red);
+  background: var(--red-tint);
+}
+
+.library-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--green-tint);
+  color: var(--green);
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.discovery-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.stat-card {
+  padding: 14px;
+  border-radius: var(--radius-md);
+  background: var(--card);
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.stat-value {
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.stat-label {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.chart-card {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 5px;
+  padding: 14px;
+  min-height: 140px;
+  border-radius: var(--radius-md);
+  background: var(--card);
+  box-shadow: var(--shadow-card);
+}
+.chart-day {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+.chart-track {
+  width: 100%;
+  max-width: 24px;
+  height: 88px;
+  border-radius: 6px;
+  background: var(--fill);
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+}
+.chart-bar {
+  width: 100%;
+  border-radius: 6px;
+  background: var(--accent);
+  min-height: 2px;
+}
+.chart-label {
+  font-size: 10px;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+.chart-count {
+  font-size: 10px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.discovery-mini-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-bottom: 0.5px solid var(--separator-light);
+}
+.discovery-mini-row:last-child {
+  border-bottom: 0;
+}
+.discovery-rank {
+  width: 20px;
+  text-align: right;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+.discovery-mini-main {
+  flex: 1;
+  min-width: 0;
+}
+.discovery-mini-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.discovery-mini-sub {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.discovery-mini-count {
+  font-size: 12px;
+  color: var(--accent);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.discovery-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.discovery-field.full {
+  grid-column: 1 / -1;
+}
+.discovery-field label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin-bottom: 5px;
+}
+.discovery-field input {
+  width: 100%;
+}
+.discovery-form-help {
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+.discovery-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.switch-row input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+
+@media (max-width: 620px) {
+  .discovery-stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .discovery-fields {
+    grid-template-columns: 1fr;
+  }
+  .discovery-field.full {
+    grid-column: auto;
+  }
+  .chart-card {
+    gap: 3px;
+    padding: 12px 8px;
+  }
+  .chart-label {
+    font-size: 9px;
+  }
 }
 
 /* ==========================================================================
@@ -1787,6 +2087,10 @@ a:hover {
     -webkit-backdrop-filter: saturate(180%) blur(20px);
     border-top: 0.5px solid var(--separator);
     padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+  }
+
+  .mobile-tabbar.with-discover {
+    grid-template-columns: repeat(4, 1fr);
   }
 
   .mobile-tab {
