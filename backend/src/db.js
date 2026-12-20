@@ -1147,6 +1147,56 @@ export function deleteDiscoveryReleases(userId) {
   return Number(result.changes ?? 0) > 0;
 }
 
+const DAY_MS = 86_400_000;
+
+/** Local calendar day key (YYYY-MM-DD) for a Date. */
+function localDayKey(date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+/** Whole-day number for a YYYY-MM-DD key, independent of timezone. */
+function dayKeyToNumber(key) {
+  const [y, m, d] = String(key).split('-').map(Number);
+  return Math.round(Date.UTC(y, m - 1, d) / DAY_MS);
+}
+
+/** Current and longest consecutive-day listening streaks from sorted (asc) day keys. */
+export function computeListeningStreak(dayKeys, today = new Date()) {
+  const unique = [...new Set((dayKeys || []).filter(Boolean))].sort();
+  if (unique.length === 0) return { currentStreak: 0, longestStreak: 0, activeDays: 0 };
+
+  let longestStreak = 1;
+  let run = 1;
+  for (let i = 1; i < unique.length; i += 1) {
+    if (dayKeyToNumber(unique[i]) - dayKeyToNumber(unique[i - 1]) === 1) {
+      run += 1;
+    } else {
+      run = 1;
+    }
+    if (run > longestStreak) longestStreak = run;
+  }
+
+  const todayNum = dayKeyToNumber(localDayKey(today));
+  const lastNum = dayKeyToNumber(unique[unique.length - 1]);
+  let currentStreak = 0;
+  // A streak stays alive if the last active day is today or yesterday.
+  if (lastNum === todayNum || lastNum === todayNum - 1) {
+    currentStreak = 1;
+    for (let i = unique.length - 1; i > 0; i -= 1) {
+      if (dayKeyToNumber(unique[i]) - dayKeyToNumber(unique[i - 1]) === 1) {
+        currentStreak += 1;
+      } else {
+        break;
+      }
+    }
+  }
+
+  return { currentStreak, longestStreak, activeDays: unique.length };
+}
+
 /** Aggregated listening statistics from the user's synced Navidrome scrobbles. */
 export function getDiscoveryListeningStats(userId, { sinceSeconds = 0, limit = 10, days = 14 } = {}) {
   if (!userId) {
@@ -1157,7 +1207,10 @@ export function getDiscoveryListeningStats(userId, { sinceSeconds = 0, limit = 1
       totalDurationMs: 0,
       topArtists: [],
       topTracks: [],
-      dailyActivity: []
+      dailyActivity: [],
+      currentStreak: 0,
+      longestStreak: 0,
+      activeDays: 0
     };
   }
   const since = Number.isFinite(Number(sinceSeconds)) ? Math.max(0, Math.floor(Number(sinceSeconds))) : 0;
@@ -1234,6 +1287,16 @@ export function getDiscoveryListeningStats(userId, { sinceSeconds = 0, limit = 1
     dailyActivity.push({ date: key, count: dailyByKey.get(key) ?? 0 });
   }
 
+  // Listening streak is all-time (independent of the selected range): group
+  // scrobbles into local calendar days and count consecutive-day runs.
+  const dayRows = db.prepare(`
+    SELECT DISTINCT strftime('%Y-%m-%d', submission_time, 'unixepoch', 'localtime') AS day
+    FROM discovery_scrobbles
+    WHERE user_id = ?
+    ORDER BY day ASC
+  `).all(userId);
+  const streak = computeListeningStreak(dayRows.map((row) => row.day));
+
   return {
     totalListens: Number(summary?.total_listens ?? 0),
     uniqueTracks: Number(summary?.unique_tracks ?? 0),
@@ -1241,7 +1304,10 @@ export function getDiscoveryListeningStats(userId, { sinceSeconds = 0, limit = 1
     totalDurationMs: Number(summary?.total_duration_ms ?? 0),
     topArtists,
     topTracks,
-    dailyActivity
+    dailyActivity,
+    currentStreak: streak.currentStreak,
+    longestStreak: streak.longestStreak,
+    activeDays: streak.activeDays
   };
 }
 

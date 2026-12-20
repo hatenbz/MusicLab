@@ -346,6 +346,58 @@ public struct DiscoveryStatsResponse: Codable, Sendable {
     public let topArtists: [DiscoveryTopArtist]
     public let topTracks: [DiscoveryTopTrack]
     public let dailyActivity: [DiscoveryDailyActivity]
+    /// Consecutive days with at least one listen, ending today (or yesterday
+    /// while today's listening window is still open). All-time, not range-scoped.
+    public let currentStreak: Int
+    public let longestStreak: Int
+    public let activeDays: Int
+
+    private enum CodingKeys: String, CodingKey {
+        case range, totalListens, uniqueTracks, uniqueArtists, totalDurationMs
+        case topArtists, topTracks, dailyActivity
+        case currentStreak, longestStreak, activeDays
+    }
+
+    public init(
+        range: String,
+        totalListens: Int,
+        uniqueTracks: Int,
+        uniqueArtists: Int,
+        totalDurationMs: Int,
+        topArtists: [DiscoveryTopArtist],
+        topTracks: [DiscoveryTopTrack],
+        dailyActivity: [DiscoveryDailyActivity],
+        currentStreak: Int = 0,
+        longestStreak: Int = 0,
+        activeDays: Int = 0
+    ) {
+        self.range = range
+        self.totalListens = totalListens
+        self.uniqueTracks = uniqueTracks
+        self.uniqueArtists = uniqueArtists
+        self.totalDurationMs = totalDurationMs
+        self.topArtists = topArtists
+        self.topTracks = topTracks
+        self.dailyActivity = dailyActivity
+        self.currentStreak = currentStreak
+        self.longestStreak = longestStreak
+        self.activeDays = activeDays
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        range = try c.decode(String.self, forKey: .range)
+        totalListens = try c.decode(Int.self, forKey: .totalListens)
+        uniqueTracks = try c.decode(Int.self, forKey: .uniqueTracks)
+        uniqueArtists = try c.decode(Int.self, forKey: .uniqueArtists)
+        totalDurationMs = try c.decode(Int.self, forKey: .totalDurationMs)
+        topArtists = try c.decode([DiscoveryTopArtist].self, forKey: .topArtists)
+        topTracks = try c.decode([DiscoveryTopTrack].self, forKey: .topTracks)
+        dailyActivity = try c.decode([DiscoveryDailyActivity].self, forKey: .dailyActivity)
+        currentStreak = try c.decodeIfPresent(Int.self, forKey: .currentStreak) ?? 0
+        longestStreak = try c.decodeIfPresent(Int.self, forKey: .longestStreak) ?? 0
+        activeDays = try c.decodeIfPresent(Int.self, forKey: .activeDays) ?? 0
+    }
 }
 
 // MARK: - New Release Radar (GET /discovery/releases)

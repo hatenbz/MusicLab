@@ -233,6 +233,63 @@ test('GET /discovery/stats aggregates listens, duration, top artists, top tracks
   assert.equal(data.topArtists[0].playCount, 2);
   assert.equal(data.topTracks[0].title, 'KATAMARI');
   assert.equal(data.dailyActivity.length, 7);
+  assert.equal(typeof data.currentStreak, 'number');
+  assert.equal(typeof data.longestStreak, 'number');
+  assert.equal(typeof data.activeDays, 'number');
+});
+
+test('listening streak counts consecutive local calendar days across gaps', () => {
+  const bob = { id: 'bob-streak', username: 'bob-streak' };
+  db.upsertUser({
+    id: bob.id,
+    username: bob.username,
+    displayName: 'Bob',
+    passwordHash: hashPassword('password-bob-123')
+  });
+
+  const localNoonSeconds = (daysAgo) => {
+    const d = new Date();
+    d.setHours(12, 0, 0, 0);
+    d.setDate(d.getDate() - daysAgo);
+    return Math.floor(d.getTime() / 1000);
+  };
+
+  // Current streak: today, yesterday, 2 days ago (3 days).
+  // Gap at 3 days ago. Longest run: 4-8 days ago (5 days). Gap at 9. Lone day at 12.
+  const offsets = [0, 1, 2, 4, 5, 6, 7, 8, 12];
+  db.recordDiscoverySyncBatch(bob.id, {
+    scrobbles: offsets.map((off) => ({
+      scrobbleKey: `streak-${off}`,
+      mediaFileId: `mf-streak-${off}`,
+      submissionTime: localNoonSeconds(off),
+      status: 'synced'
+    })),
+    cursorTime: localNoonSeconds(0),
+    status: 'ok'
+  });
+
+  const stats = db.getDiscoveryListeningStats(bob.id, { sinceSeconds: 0, limit: 10, days: 7 });
+  assert.equal(stats.currentStreak, 3);
+  assert.equal(stats.longestStreak, 5);
+  assert.equal(stats.activeDays, 9);
+
+  // Streak stays alive if the last listen was yesterday, and resets after a missed day.
+  assert.deepEqual(
+    db.computeListeningStreak([], new Date(2026, 0, 2, 12)),
+    { currentStreak: 0, longestStreak: 0, activeDays: 0 }
+  );
+  assert.equal(
+    db.computeListeningStreak(['2026-01-01', '2026-01-02'], new Date(2026, 0, 2, 12)).currentStreak,
+    2
+  );
+  assert.equal(
+    db.computeListeningStreak(['2026-01-01', '2026-01-02'], new Date(2026, 0, 3, 12)).currentStreak,
+    2
+  );
+  assert.equal(
+    db.computeListeningStreak(['2026-01-01', '2026-01-02'], new Date(2026, 0, 4, 12)).currentStreak,
+    0
+  );
 });
 
 test('GET /discovery/releases surfaces recent albums/singles from user top artists', async () => {

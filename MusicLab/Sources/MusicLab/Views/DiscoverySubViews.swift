@@ -255,6 +255,9 @@ struct DiscoveryStatsSection: View {
                         )
                     }
                 } else {
+                    if stats.currentStreak > 0 || stats.longestStreak > 0 {
+                        streakSection(stats)
+                    }
                     summarySection(stats)
                     if !stats.dailyActivity.isEmpty {
                         activitySection(stats.dailyActivity)
@@ -276,6 +279,39 @@ struct DiscoveryStatsSection: View {
             if appState.discoveryStats == nil && !appState.isLoadingDiscoveryStats {
                 await appState.loadDiscoveryStats()
             }
+        }
+    }
+
+    private func streakSection(_ stats: DiscoveryStatsResponse) -> some View {
+        let isActive = stats.currentStreak > 0
+        let flameColor: Color = isActive ? .orange : Theme.textTertiary
+        return Section("Listening Streak") {
+            HStack(spacing: Spacing.md) {
+                ZStack {
+                    Circle()
+                        .fill(flameColor.opacity(0.15))
+                        .frame(width: 54, height: 54)
+                    Image(systemName: "flame.fill")
+                        .font(.title2)
+                        .foregroundStyle(flameColor)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(stats.currentStreak) \(stats.currentStreak == 1 ? "day" : "days")")
+                        .font(.title2.weight(.bold).monospacedDigit())
+                        .foregroundStyle(Theme.textPrimary)
+                    Text(isActive ? "Current listening streak" : "Play something today to start a streak")
+                        .font(.caption)
+                        .foregroundStyle(Theme.textSecondary)
+                }
+                Spacer()
+            }
+            .padding(.vertical, Spacing.xs)
+
+            HStack(spacing: Spacing.sm) {
+                statTile(title: "Longest", value: "\(stats.longestStreak)d", icon: "trophy.fill")
+                statTile(title: "Active Days", value: "\(stats.activeDays)", icon: "calendar")
+            }
+            .padding(.vertical, Spacing.xs)
         }
     }
 

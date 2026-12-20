@@ -233,6 +233,30 @@ final class DiscoveryDTOTests: XCTestCase {
         XCTAssertEqual(stats.topArtists.first?.artist, "femtanyl")
         XCTAssertEqual(stats.topTracks.first?.title, "KATAMARI")
         XCTAssertEqual(stats.dailyActivity.first?.count, 15)
+        // Older backends omit streak fields; they decode as zero.
+        XCTAssertEqual(stats.currentStreak, 0)
+        XCTAssertEqual(stats.longestStreak, 0)
+        XCTAssertEqual(stats.activeDays, 0)
+
+        let streakStatsJson = """
+        {
+          "range": "30d",
+          "totalListens": 420,
+          "uniqueTracks": 120,
+          "uniqueArtists": 35,
+          "totalDurationMs": 72000000,
+          "currentStreak": 27,
+          "longestStreak": 51,
+          "activeDays": 78,
+          "topArtists": [],
+          "topTracks": [],
+          "dailyActivity": []
+        }
+        """.data(using: .utf8)!
+        let streakStats = try JSONDecoder().decode(DiscoveryStatsResponse.self, from: streakStatsJson)
+        XCTAssertEqual(streakStats.currentStreak, 27)
+        XCTAssertEqual(streakStats.longestStreak, 51)
+        XCTAssertEqual(streakStats.activeDays, 78)
 
         let relJson = """
         {
